@@ -569,6 +569,7 @@ function drawSel(c){
   c.strokeStyle='#ff5a3c';c.lineWidth=12;c.strokeRect(...d);c.fillStyle='#fff';
   for(const [a,b] of COR){c.beginPath();c.arc(d[0]+a*d[2],d[1]+b*d[3],42,0,7);c.fill();c.stroke()}
 }
+for(const t of['pointerdown','pointermove','pointerup'])$('delp').addEventListener(t,e=>e.stopPropagation());   // the board under it must not take the press
 $('delp').onclick=()=>{if(S.has(sel))did({add:delMany([sel])});choose(null)};
 addEventListener('keydown',e=>{if((e.key==='Delete'||e.key==='Backspace')&&sel&&!/INPUT/.test(e.target.tagName))$('delp').click()});
 let tipT;const tip=t=>{note(t);clearTimeout(tipT);tipT=setTimeout(()=>{if($('note').textContent===t)note('')},5000)};
