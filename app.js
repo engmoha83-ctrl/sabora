@@ -52,7 +52,7 @@ let sel=null,drag=null;   // the picture being moved (see pictures below)
 const board=$('board'),base=$('base').getContext('2d'),top=$('top').getContext('2d');
 let sc=1;
 function ink(c,s){
-  if(s.t===2){drawPic(c,s);return}
+  if(s.t>1){drawObj(c,s);return}
   const d=s.d,n=d.length/3;if(!n)return;
   c.save();c.lineCap=c.lineJoin='round';c.strokeStyle=c.fillStyle=COL[s.c]||COL[0];
   if(s.t===1){
@@ -82,7 +82,7 @@ const pg=()=>G.l[G.cur];
 const onPage=(p=pg())=>[...S.values()].filter(s=>s.p===p&&s!==drag?.s).sort((a,b)=>a.o-b.o||(a.i<b.i?-1:1));
 function paint(c,p){paper(c);onPage(p).forEach(s=>ink(c,s))}
 let qBase=0,qTop=0;
-const redraw=()=>{floatDraw(true);if(!qBase)qBase=requestAnimationFrame(()=>{qBase=0;base.setTransform(sc,0,0,sc,0,0);paint(base);ui()})};
+const redraw=()=>{floatDraw(true);if(!qBase)qBase=requestAnimationFrame(()=>{qBase=0;if(sel&&!S.has(sel)&&!drag){const n=now_(sel);choose(S.has(n)?n:null)}base.setTransform(sc,0,0,sc,0,0);paint(base);ui()})};
 let mine=null,laser=null;const lives=new Map(),spots=new Map();
 const redrawTop=()=>{floatDraw();if(!qTop)qTop=requestAnimationFrame(()=>{
   qTop=0;top.setTransform(1,0,0,1,0,0);top.clearRect(0,0,top.canvas.width,top.canvas.height);top.setTransform(sc,0,0,sc,0,0);
@@ -136,13 +136,12 @@ function setG(p){const was=pg();G={...G,...p,t:G.t+1};if(pg()!==was)choose(null)
 
 /* ---------- tools ---------- */
 const marker=c=>`<svg viewBox="0 0 34 56"><path d="M14 3h6l2 9H12z" fill="${c}"/><path d="M9 12h16v8H9z" fill="#9aa5a8"/><path d="M7 20h20v36H7z" fill="#f7f9f9"/><path d="M21 20h6v36h-6z" fill="#cfd6d8"/><path d="M7 27h20v7H7z" fill="${c}"/></svg>`;
-const TOOLS=[['أسود',0,0],['أزرق',0,1],['أحمر',0,2],['أخضر',0,3],['بنفسجي',0,4],['هايلايتر',1,5],['ممحاة',2,0],['مؤشر',3,0],['حرّك الصور',4,0]];
+const TOOLS=[['أسود',0,0],['أزرق',0,1],['أحمر',0,2],['أخضر',0,3],['بنفسجي',0,4],['هايلايتر',1,5],['ممحاة',2,0],['مؤشر',3,0],['حرّك الصور والأشكال',4,0],['شكل',5,0]];
 let tool=0,wid=1,lastInk=0;
-const pick=k=>{tool=k;if(TOOLS[k][1]!==4)choose(null);if(TOOLS[k][1]<2)lastInk=k;ui()};
-$('pens').innerHTML=TOOLS.map(([n,t,c],k)=>`<button data-k="${k}" title="${n}" aria-label="${n}">${
+const pick=k=>{tool=k;autoMove=false;if(TOOLS[k][1]!==4)choose(null);if(TOOLS[k][1]<2)lastInk=k;ui()};
+$('pens').innerHTML=TOOLS.slice(0,8).map(([n,t,c],k)=>`<button data-k="${k}" title="${n}" aria-label="${n}">${
   t===0?marker(COL[c]):
   t===1?`<svg viewBox="0 0 34 56"><path d="M11 2 23 6v8H11z" fill="#ffd21f"/><path d="M7 14h20v7H7z" fill="#3c4a4d"/><path d="M4 21h26v35H4z" fill="#ffd21f"/><path d="M22 21h8v35h-8z" fill="#e0b000"/></svg>`:
-  t===4?`<svg viewBox="0 0 34 56"><path d="M4 10h26v22H4z" fill="#fff" stroke="#2c383b" stroke-width="2.5"/><path d="m6 29 7-9 5 5 4-4 6 8z" fill="#2f7fb8"/><path d="M17 35v17M9 44h16M17 35l-3 3m3-3 3 3M17 52l-3-3m3 3 3-3M9 44l3-3m-3 3 3 3M25 44l-3-3m3 3-3 3" fill="none" stroke="#ff5a3c" stroke-width="2.2" stroke-linecap="round"/></svg>`:
   t===2?`<svg viewBox="0 0 34 56"><path d="M3 6h28v14H3z" fill="#4a5a5e"/><path d="M3 20h28v36H3z" fill="#2f7fb8"/><path d="M24 20h7v36h-7z" fill="#22628f"/></svg>`:
   `<svg viewBox="0 0 34 56"><circle cx="17" cy="9" r="8" fill="#ff2a1a55"/><circle cx="17" cy="9" r="4" fill="#ff2a1a"/><path d="M12 18h10v38H12z" fill="#2c383b"/><path d="M14 28h6v7h-6z" fill="#ff5a3c"/></svg>`}</button>`).join('');
 $('wid').innerHTML=[['رفيع',6],['وسط',11],['تخين',18]].map(([n,z],k)=>`<button data-k="${k}" title="${n}" aria-label="خط ${n}"><i style="width:${z}px;height:${z}px"></i></button>`).join('');
@@ -155,7 +154,7 @@ function addPage(){if(G.l.length>=MAXP){tip('وصلت لآخر عدد صفحات
 $('addp').onclick=addPage;
 $('bg').onclick=()=>setG({bg:(G.bg+1)%3});
 const menu=o=>{if(!o)unsure();$('menu').hidden=!o;$('wipe').setAttribute('aria-expanded',o)};
-$('wipe').onclick=()=>{smenu(false);menu($('menu').hidden)};$('w0').onclick=()=>menu(false);
+$('wipe').onclick=()=>{smenu(false);pops();menu($('menu').hidden)};$('w0').onclick=()=>menu(false);
 $('w1').onclick=()=>{menu(false);const a=onPage().map(s=>s.i);if(a.length)did({add:delMany(a)});if(TOOLS[tool][1]>1)pick(lastInk)};
 $('w3').onclick=()=>{menu(false);const id=pg(),n=G.cur+1;if(G.l.length<2){$('w1').click();tip('دي الصفحة الوحيدة في الدرس، فاتمسح اللي فيها بس.');return}
   did(run({pdel:id}));if(TOOLS[tool][1]>1)pick(lastInk);tip(`صفحة ${n} اتحذفت. لو غلطة، دوس سهم التراجع.`)};
@@ -164,6 +163,7 @@ $('w2').onclick=()=>{if(!$('w2').classList.contains('sure')){$('w2').classList.a
   unsure();menu(false);delMany([...S.keys()]);undoS=[];redoS=[];setG({cur:0,l:[G.m+1],m:G.m+1});pick(lastInk)};
 function ui(){
   document.querySelectorAll('#pens button').forEach((b,k)=>b.setAttribute('aria-pressed',k===tool));
+  $('mv').setAttribute('aria-pressed',tool===MOVE);$('shb').setAttribute('aria-pressed',tool===SHAPE);
   document.querySelectorAll('#wid button').forEach((b,k)=>b.setAttribute('aria-pressed',k===wid));
   $('undo').disabled=!undoS.length;$('redo').disabled=!redoS.length;
   $('prev').disabled=!G.cur;$('pg').textContent=`${G.cur+1} من ${G.l.length}`;$('next').disabled=G.cur>=G.l.length-1;$('bg').textContent=PAPER[G.bg];
@@ -177,14 +177,14 @@ const PALM=2500;   // for this long after the pen, a touch is taken for the rest
 const at=e=>[Math.round(clamp((e.clientX-box.left)/box.width*W,0,W)),Math.round(clamp((e.clientY-box.top)/box.height*H,0,H)),e.pointerType==='pen'?Math.round(clamp(e.pressure,.02,1)*100):50];
 function addPt(e){const p=at(e),d=mine.d,n=d.length;if(n&&Math.hypot(p[0]-d[n-3],p[1]-d[n-2])<5)return;if(n<18000)d.push(...p)}
 let rubAt=null,kind_='',missed=0,downAt=0;
-const scrap=()=>{if(mine)room?.emit('scrap',{i:mine.i});mine=null;laser=null;drag=null;pid=null;redraw();redrawTop()};
+const scrap=()=>{if(mine)room?.emit('scrap',{i:mine.i});mine=null;laser=null;drag=null;making=null;pid=null;redraw();redrawTop()};
 function rub(e){  // fills in between two quick moves so nothing is skipped
   const q=at(e),a=rubAt||q,n=Math.ceil(Math.hypot(q[0]-a[0],q[1]-a[1])/40)||1;rubAt=q;
   for(let k=1;k<=n;k++)rubOne(a[0]+(q[0]-a[0])*k/n,a[1]+(q[1]-a[1])*k/n);
 }
 function rubOne(x,y){
   const R=[40,75,130][wid],hit=[];
-  for(const s of S.values()){if(s.p!==pg()||s.t===2)continue;
+  for(const s of S.values()){if(s.p!==pg()||s.t>1)continue;
     const d=s.d,r=R+(s.t?HW:PW)[s.w]/2;
     for(let k=0;k<d.length;k+=3){
       const ax=d[k],ay=d[k+1],m=k+3<d.length,bx=m?d[k+3]:ax,by=m?d[k+4]:ay,vx=bx-ax,vy=by-ay,q=vx*vx+vy*vy,u=q?clamp(((x-ax)*vx+(y-ay)*vy)/q,0,1):0;
@@ -193,7 +193,7 @@ function rubOne(x,y){
   if(hit.length)rubbed.push(...delMany(hit));
 }
 board.addEventListener('pointerdown',e=>{
-  menu(false);smenu(false);
+  menu(false);smenu(false);pops();
   if(e.pointerType==='pen')penAt=Date.now();
   if((e.pointerType==='mouse'&&e.button)||(e.pointerType==='touch'&&Date.now()-penAt<PALM))return;
   if(pid!==null){
@@ -204,11 +204,13 @@ board.addEventListener('pointerdown',e=>{
   kind_=e.pointerType;movedAt=Date.now();downAt=e.timeStamp;
   e.preventDefault();pid=e.pointerId;try{board.setPointerCapture(pid)}catch{}
   box=board.getBoundingClientRect();
-  if(TOOLS[tool][1]===2&&!(e.buttons&32)&&!onPage().some(s=>s.t!==2))pick(lastInk);   // nothing to erase: write
+  if(TOOLS[tool][1]===2&&!(e.buttons&32)&&!onPage().some(s=>s.t<2))pick(lastInk);   // nothing to erase: write
+  if(tool===MOVE&&autoMove){const q=at(e);if(gripAt(...q)<0&&!picAt(...q))pick(lastInk)}   // done placing it: write
   const [,t,c]=TOOLS[tool];mode=(e.buttons&32)?2:t;
   if(mode<2){mine={i:rid(),p:pg(),t:mode,c,w:wid,o:++order,d:[]};addPt(e);sendLive();$('hint').hidden=true}
   else if(mode===2){rubbed=[];rubAt=null;rub(e)}
   else if(mode===4)grabPic(e);
+  else if(mode===5)startShape(e);
   else{laser=at(e);present({pt:laser})}
   redrawTop();
 });
@@ -219,6 +221,7 @@ board.addEventListener('pointermove',e=>{
   if(mode<2){ev.forEach(addPt);sendLive()}
   else if(mode===2)rub(e);
   else if(mode===4)movePic(e);
+  else if(mode===5)growShape(e);
   else{laser=at(e);present({pt:laser})}
   redrawTop();
 });
@@ -229,6 +232,7 @@ const up=e=>{
   else if(mode===2){if(rubbed.length){did({add:rubbed});missed=0}else if(++missed>1){missed=0;note('الممحاة هي المختارة. اختار لون من تحت عشان تكتب.');setTimeout(()=>{if($('note').textContent.startsWith('الممحاة'))note('')},5000)}}
   else if(mode===3){laser=null;present({pt:null})}
   else if(mode===4)dropPic();
+  else if(mode===5)endShape();
   redrawTop();
 };
 board.addEventListener('pointerup',up);board.addEventListener('lostpointercapture',up);addEventListener('blur',()=>pid!==null&&up({pointerId:pid}));board.addEventListener('pointercancel',up);
@@ -236,7 +240,7 @@ board.addEventListener('contextmenu',e=>e.preventDefault());
 addEventListener('keydown',e=>{
   if((e.ctrlKey||e.metaKey)&&e.code==='KeyZ'){e.preventDefault();$(e.shiftKey?'redo':'undo').click()}
   else if((e.ctrlKey||e.metaKey)&&e.code==='KeyY'){e.preventDefault();$('redo').click()}
-  else if(e.key==='Escape'){menu(false);panel(false);smenu(false);cutOff()}
+  else if(e.key==='Escape'){menu(false);panel(false);smenu(false);pops();cutOff()}
 });
 
 /* ---------- live link between devices ---------- */
@@ -250,14 +254,14 @@ let liveAt=0;
 function sendLive(){const n=mine.d.length/3,s=Math.max(0,n-TAIL),L={i:mine.i,p:mine.p,t:mine.t,c:mine.c,w:mine.w,s,d:mine.d.slice(s*3)};
   if(others.length&&Date.now()-liveAt>60){liveAt=Date.now();room?.emit('live',L)}}
 function gotLive(L){
-  if(!L||L.t===2||!isId(L.i)||!Array.isArray(L.d)||S.has(L.i)||dead.has(L.i))return;
+  if(!L||L.t>1||!isId(L.i)||!Array.isArray(L.d)||S.has(L.i)||dead.has(L.i))return;
   const v=lives.get(L.i)||{s:{...clean({...L,o:0}),d:[]}},st=Math.min(int(L.s,0,6000)*3,v.s.d.length);
   L.d.slice(0,TAIL*3).forEach((z,k)=>v.s.d[st+k]=int(z,0,W));v.at=Date.now();lives.set(L.i,v);$('hint').hidden=true;
 }
 const delta=d=>d.map((v,k)=>k<3?v:v-d[k-3]), undelta=d=>{const r=[];d.forEach((v,k)=>r.push(k<3?v:v+r[k-3]));return r};
 let outQ=[],delQ=[],outT=0;
 function sendInk(s){
-  if(!room)return;if(s.t===2){outQ.push({...s,k:0,n:1});pump();return}
+  if(!room)return;if(s.t>1){outQ.push({...s,k:0,n:1});pump();return}
   const e=delta(s.d),C=600,n=Math.max(1,Math.ceil(e.length/C));
   for(let k=0;k<n;k++)outQ.push({i:s.i,p:s.p,t:s.t,c:s.c,w:s.w,o:s.o,k,n,d:e.slice(k*C,(k+1)*C)});
   pump();
@@ -271,8 +275,8 @@ function pump(){
   outT=setTimeout(()=>{outT=0;pump()},90);
 }
 const int=(v,a,b)=>Number.isFinite(v)?clamp(Math.round(v),a,b):a, isId=v=>typeof v==='string'&&/^[a-z0-9]{7}$/.test(v);
-const clean=o=>({i:o.i,p:int(o.p,0,999),t:int(o.t,0,2),c:int(o.c,0,5),w:int(o.w,0,2),o:int(o.o,0,1e9),...(o.t===2?{u:o.u}:{})});
-const okPic=s=>s.t!==2||(isFile(s.u)&&s.d.length===4&&s.d[2]>0&&s.d[3]>0);
+const clean=o=>({i:o.i,p:int(o.p,0,999),t:int(o.t,0,3),c:int(o.c,0,5),w:int(o.w,0,2),o:int(o.o,0,1e9),...(o.t===2?{u:o.u}:o.t===3?{g:o.g,f:int(o.f,0,7)}:{})});
+const okPic=s=>s.t<2||(s.d.length===4&&(s.t===2?isFile(s.u)&&s.d[2]>0&&s.d[3]>0:okKind(s.g)&&s.d[2]>=0&&s.d[3]>=0));
 const parts=new Map();
 function gotInk(m){
   let full=false,any=false;
@@ -280,7 +284,7 @@ function gotInk(m){
     if(!isId(o?.i)||!Array.isArray(o.d)||dead.has(o.i)||S.has(o.i))continue;
     const n=int(o.n,1,100),k=int(o.k,0,99);let d=o.d;
     if(n>1){const q=parts.get(o.i)||[];q[k]=d;parts.set(o.i,q);let have=0;for(let j=0;j<n;j++)if(q[j])have++;if(have<n)continue;parts.delete(o.i);d=q.slice(0,n).flat()}
-    d=d.map(v=>int(v,-W,W));if(o.t!==2){d=undelta(d);d.length-=d.length%3}
+    d=d.map(v=>int(v,-W,W));if(!(o.t>1)){d=undelta(d);d.length-=d.length%3}
     const s={...clean(o),d};if(!okPic(s))continue;const last=s.o>order;put(s);lives.delete(s.i);any=true;
     if(s.p===pg()){if(last&&!qBase){base.setTransform(sc,0,0,sc,0,0);ink(base,s);floatDraw(true)}else full=true}
   }
@@ -306,7 +310,7 @@ function gotG(g){
   if(g&&Number.isFinite(g.t)&&(g.t>G.t||(g.t===G.t&&JSON.stringify(g)>JSON.stringify(G)))){
     const was=pg();G=normG(g);if(pg()!==was)choose(null);present({g:G});persist();redraw()}
 }
-const VER=4;let oldSaid=false;
+const VER=5;let oldSaid=false;
 function gotPeers(all){
   if(!oldSaid&&all.some(p=>(p.presence.ver||(p.sameTab||!p.presence.r?VER:1))>VER)){oldSaid=true;note('فيه تحديث جديد. أعد فتح الصفحة هنا.')}
   if(!oldSaid&&all.some(p=>!p.sameTab&&p.presence.r&&(p.presence.ver||1)<VER)){oldSaid=true;note('الجهاز التاني فاتح نسخة قديمة. أعد فتح الصفحة عليه.')}
@@ -503,6 +507,7 @@ $('float').onclick=async()=>{
 fv.addEventListener('leavepictureinpicture',floatOff);
 fv.addEventListener('pause',()=>{if(fl.on&&!fw)fv.play().catch(()=>{})});
 
+const btn=(t,c,f)=>{const b=document.createElement('button');b.type='button';b.textContent=t;b.className=c;b.onclick=f;return b};
 /* ---------- pictures on the board ---------- */
 // a picture is a stroke of type 2: d=[x,y,width,height], u=file id. The file itself is in private storage and in this device's cache.
 const imgs=new Map(),IMGC='sabora-img';let upQ=[];
@@ -545,8 +550,9 @@ async function sendFiles(){
 function findSpot(ratio,capW=2500,capH=1650){
   const C=100,nx=W/C,ny=H/C,full=Array.from({length:ny},()=>new Uint8Array(nx)),M=50,
     fill_=(x,y,r,t)=>{for(let b=Math.max(0,Math.floor((y-M)/C));b<Math.min(ny,Math.ceil((t+M)/C));b++)for(let a=Math.max(0,Math.floor((x-M)/C));a<Math.min(nx,Math.ceil((r+M)/C));a++)full[b][a]=1};
-  for(const s of onPage()){if(s.t===2){fill_(s.d[0],s.d[1],s.d[0]+s.d[2],s.d[1]+s.d[3]);continue}
+  for(const s of onPage()){if(s.t>1){fill_(s.d[0],s.d[1],s.d[0]+s.d[2],s.d[1]+s.d[3]);continue}
     for(let k=0;k<s.d.length;k+=3){const e=Math.min(k+3,s.d.length-3);fill_(Math.min(s.d[k],s.d[e]),Math.min(s.d[k+1],s.d[e+1]),Math.max(s.d[k],s.d[e]),Math.max(s.d[k+1],s.d[e+1]))}}
+  fill_(0,0,330,300);                                                     // the move button sits in this corner
   const up=new Array(nx).fill(0);let best=null;
   for(let b=0;b<ny;b++){
     for(let a=0;a<nx;a++)up[a]=full[b][a]?0:up[a]+1;
@@ -567,8 +573,8 @@ async function putPic(cv){
   let at_=findSpot(a),from=0;
   if(!at_){from=G.cur+1;if(!addPage())return false;at_=findSpot(a)}
   const s={i:rid(),p:pg(),t:2,c:0,w:0,o:++order,u,d:at_.map(Math.round)};
-  addMany([s]);did({del:[s.i]});if(TOOLS[tool][1]>1&&TOOLS[tool][1]<4)pick(lastInk);
-  tip(from?`صفحة ${from} مليانة، فالصورة نزلت في صفحة ${G.cur+1}. ارجع بالأسهم اللي تحت.`:'الصورة نزلت على السبورة. حرّكها أو كبّرها من أداة «حرّك الصور».');
+  addMany([s]);did({del:[s.i]});if(TOOLS[tool][1]>1&&TOOLS[tool][1]!==4)pick(lastInk);
+  tip(from?`صفحة ${from} مليانة، فالصورة نزلت في صفحة ${G.cur+1}. ارجع بالأسهم اللي تحت.`:'الصورة نزلت على السبورة. حرّكها أو كبّرها من الزرار اللي في ركن السبورة.');
   return true;
 }
 async function pasteFile(f){
@@ -581,62 +587,177 @@ addEventListener('paste',e=>{
   if(clip&&(!f||!clip.away)){e.preventDefault();pastePic()}else if(f){e.preventDefault();pasteFile(f)}
 });
 
-/* moving and sizing */
-const COR=[[0,0],[1,0],[0,1],[1,1]];
-const picAt=(x,y)=>onPage().filter(s=>s.t===2).reverse().find(s=>x>=s.d[0]&&x<=s.d[0]+s.d[2]&&y>=s.d[1]&&y<=s.d[1]+s.d[3]);
-function choose(i){sel=i;$('pbar').hidden=!i;redrawTop()}
+/* ---------- shapes and icons ---------- */
+// an object of type 3: d=[x,y,width,height], g=what it is (s-… shape, i-… icon), c=colour, w=line width,
+// f=bits: 1 starts from the right, 2 starts from the bottom (lines only), 4 filled
+const KP=.5523;
+const ell=(p,x,y,w,h)=>p.ellipse(x+w/2,y+h/2,Math.abs(w/2),Math.abs(h/2),0,0,7);
+const poly=(p,x,y,w,h,q)=>{q.forEach(([a,b],k)=>p[k?'lineTo':'moveTo'](x+a*w,y+b*h));p.closePath()};
+const ngon=(n,r2)=>Array.from({length:r2?n*2:n},(_,k)=>{const a=-Math.PI/2+k*Math.PI*2/(r2?n*2:n),r=r2&&k%2?r2:1;return[Math.cos(a)*r,Math.sin(a)*r]});
+const unit=q=>{const X=q.map(v=>v[0]),Y=q.map(v=>v[1]),a=Math.min(...X),b=Math.min(...Y),w=Math.max(...X)-a,h=Math.max(...Y)-b;return q.map(v=>[(v[0]-a)/w,(v[1]-b)/h])};
+const LINES=new Set(['s-line','s-arrow','s-arrow2','s-numline']);
+const SHAPES=[
+  ['s-arrow','سهم'],['s-arrow2','سهم بطرفين'],['s-line','خط مستقيم'],['s-numline','خط أعداد'],
+  ['s-rect','مستطيل أو مربع',(p,x,y,w,h)=>p.rect(x,y,w,h)],
+  ['s-round','مستطيل بأركان مدورة',(p,x,y,w,h)=>p.roundRect(x,y,w,h,Math.min(w,h)*.18)],
+  ['s-oval','دايرة أو بيضاوي',ell],
+  ['s-tri','مثلث',(p,...b)=>poly(p,...b,[[.5,0],[1,1],[0,1]])],
+  ['s-rtri','مثلث قائم',(p,...b)=>poly(p,...b,[[0,0],[1,1],[0,1]])],
+  ['s-diamond','معيّن',(p,...b)=>poly(p,...b,[[.5,0],[1,.5],[.5,1],[0,.5]])],
+  ['s-para','متوازي أضلاع',(p,...b)=>poly(p,...b,[[.25,0],[1,0],[.75,1],[0,1]])],
+  ['s-trap','شبه منحرف',(p,...b)=>poly(p,...b,[[.22,0],[.78,0],[1,1],[0,1]])],
+  ['s-penta','خماسي',(p,...b)=>poly(p,...b,unit(ngon(5)))],
+  ['s-hexa','سداسي',(p,...b)=>poly(p,...b,[[.25,0],[.75,0],[1,.5],[.75,1],[.25,1],[0,.5]])],
+  ['s-star','نجمة',(p,...b)=>poly(p,...b,unit(ngon(5,.4)))],
+  ['s-bubble','فقاعة كلام',(p,x,y,w,h)=>{const k=h*.78,r=Math.min(w,k)*.2;p.moveTo(x+r,y);p.arcTo(x+w,y,x+w,y+k,r);p.arcTo(x+w,y+k,x,y+k,r);p.lineTo(x+w*.42,y+k);p.lineTo(x+w*.2,y+h);p.lineTo(x+w*.22,y+k);p.arcTo(x,y+k,x,y,r);p.arcTo(x,y,x+w,y,r);p.closePath()}],
+  ['s-cube','مكعب',(p,x,y,w,h)=>{const a=Math.min(w,h)*.28;poly(p,x,y,w,h,[[0,a/h],[a/w,0],[1,0],[1,1-a/h],[1-a/w,1],[0,1]]);p.moveTo(x,y+a);p.lineTo(x+w-a,y+a);p.lineTo(x+w-a,y+h);p.moveTo(x+w-a,y+a);p.lineTo(x+w,y)}],
+  ['s-cyl','أسطوانة',(p,x,y,w,h)=>{const r=Math.min(h*.14,w*.3);p.moveTo(x,y+r);p.lineTo(x,y+h-r);p.ellipse(x+w/2,y+h-r,w/2,r,0,Math.PI,0,true);p.lineTo(x+w,y+r);p.ellipse(x+w/2,y+r,w/2,r,0,0,Math.PI,true);p.ellipse(x+w/2,y+r,w/2,r,0,Math.PI,0,true)}],
+  ['s-table','جدول',(p,x,y,w,h)=>{p.rect(x,y,w,h);for(const k of[1,2]){p.moveTo(x+w*k/3,y);p.lineTo(x+w*k/3,y+h);p.moveTo(x,y+h*k/3);p.lineTo(x+w,y+h*k/3)}}],
+  ['s-axes','محاور س وص',(p,x,y,w,h)=>{const a=Math.min(w,h)*.06,m=x+w/2,n=y+h/2;p.moveTo(x,n);p.lineTo(x+w,n);p.moveTo(m,y+h);p.lineTo(m,y);p.moveTo(x+w-a,n-a);p.lineTo(x+w,n);p.lineTo(x+w-a,n+a);p.moveTo(m-a,y+a);p.lineTo(m,y);p.lineTo(m+a,y+a)}],
+  ['s-brace','قوس تجميع',(p,x,y,w,h)=>{const r=Math.min(w/2,h/4),m=x+w/2;p.moveTo(x+w,y);p.quadraticCurveTo(m,y,m,y+r);p.lineTo(m,y+h/2-r);p.quadraticCurveTo(m,y+h/2,x,y+h/2);p.quadraticCurveTo(m,y+h/2,m,y+h/2+r);p.lineTo(m,y+h-r);p.quadraticCurveTo(m,y+h,x+w,y+h)}]];
+const NOFILL=new Set([...LINES,'s-axes','s-brace']);
+const SH=new Map(SHAPES.map(q=>[q[0],q[2]])),IC=new Map(ICONS.map(q=>['i-'+q[0],q[2]])),ICP=new Map();
+const isObj=s=>s.t>1, isLine=s=>s?.t===3&&LINES.has(s.g), keepsRatio=s=>s.t===2||s.g?.startsWith('i-');
+const okKind=g=>SH.has(g)||IC.has(g);
+const ends=(d,f)=>{const a=[f&1?d[0]+d[2]:d[0],f&2?d[1]+d[3]:d[1]];return[a,[2*d[0]+d[2]-a[0],2*d[1]+d[3]-a[1]]]};
+const boxOf=(a,b)=>({d:[Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.abs(a[0]-b[0]),Math.abs(a[1]-b[1])],f:(a[0]>b[0]?1:0)|(a[1]>b[1]?2:0)});
+function drawObj(c,s){
+  if(s.t===2){drawPic(c,s);return}
+  const [x,y,w,h]=s.d,col=COL[s.c]||COL[0],lw=[12,20,34][s.w]||20;
+  c.save();c.strokeStyle=c.fillStyle=col;c.lineWidth=lw;c.lineCap=c.lineJoin='round';
+  if(isLine(s)){
+    const [a,b]=ends(s.d,s.f),an=Math.atan2(b[1]-a[1],b[0]-a[0]),L=Math.hypot(b[0]-a[0],b[1]-a[1]),hd=s.g==='s-numline'?Math.min(L*.07+24,120):Math.min(L*.4,70+lw*3.4);
+    c.translate(...a);c.rotate(an);c.beginPath();c.moveTo(0,0);c.lineTo(L,0);
+    const tip_=(q,z)=>{c.moveTo(q-z*hd,-hd*.6);c.lineTo(q,0);c.lineTo(q-z*hd,hd*.6)};
+    if(s.g!=='s-line')tip_(L,1);if(s.g==='s-arrow2'||s.g==='s-numline')tip_(0,-1);
+    if(s.g==='s-numline'){const n=10,g=(L-hd*3)/n;if(g>18)for(let k=0;k<=n;k++){const q=hd*1.5+k*g;c.moveTo(q,-hd*.45);c.lineTo(q,hd*.45)}}
+    c.stroke();c.restore();return;
+  }
+  if(s.g.startsWith('i-')){
+    let p=ICP.get(s.g);if(!p&&IC.has(s.g))ICP.set(s.g,p=new Path2D(IC.get(s.g)));
+    if(p){c.translate(x,y);c.scale(w/24,h/24);c.lineWidth=[1.4,2,2.8][s.w]||2;if(s.f&4){c.globalAlpha=.28;c.fill(p);c.globalAlpha=1}c.stroke(p)}
+    c.restore();return;
+  }
+  const fn=SH.get(s.g);if(fn){c.beginPath();fn(c,x,y,Math.max(w,1),Math.max(h,1));if(s.f&4&&!NOFILL.has(s.g)){c.globalAlpha=.25;c.fill();c.globalAlpha=1}c.stroke()}
+  c.restore();
+}
+
+/* choosing, moving and sizing: the same for pictures, shapes and icons */
+const COR=[[0,0],[1,0],[0,1],[1,1]],MOVE=8,SHAPE=9;
+let making=null,kindNow='s-arrow',fillNow=false,autoMove=false;
+const grips=(s,d=s.d,f=s.f)=>isLine(s)?ends(d,f):COR.map(([a,b])=>[d[0]+a*d[2],d[1]+b*d[3]]);
+function picAt(x,y){
+  const T=70,all=onPage().filter(isObj).reverse().filter(s=>{
+    if(isLine(s)){const [a,b]=ends(s.d,s.f),vx=b[0]-a[0],vy=b[1]-a[1],u=clamp(((x-a[0])*vx+(y-a[1])*vy)/(vx*vx+vy*vy||1),0,1);return Math.hypot(x-a[0]-u*vx,y-a[1]-u*vy)<T+20}
+    return x>=s.d[0]-T&&x<=s.d[0]+s.d[2]+T&&y>=s.d[1]-T&&y<=s.d[1]+s.d[3]+T});
+  // an empty frame gives way to what is inside it, unless its edge was pressed
+  const solid=s=>s.t===2||isLine(s)||s.g.startsWith('i-')||s.f&4||Math.min(Math.abs(x-s.d[0]),Math.abs(x-s.d[0]-s.d[2]),Math.abs(y-s.d[1]),Math.abs(y-s.d[1]-s.d[3]))<T*1.5;
+  return all.find(solid)||all[0];
+}
+const gripAt=(x,y)=>{const cur=S.get(sel);if(!cur||cur.p!==pg())return -1;const R=Math.max(110,26/box.width*W);let k=-1,m=R;grips(cur).forEach((q,n)=>{const v=Math.hypot(x-q[0],y-q[1]);if(v<m){m=v;k=n}});return k};
+function choose(i){
+  sel=i;const s=S.get(i);$('pbar').hidden=!s;
+  if(s){const v=s.t===3;$('pcol').hidden=!v;$('pfill').hidden=!v||NOFILL.has(s.g);$('pfill').setAttribute('aria-pressed',!!(s.f&4));[...$('pcol').children].forEach((b,k)=>b.setAttribute('aria-pressed',v&&k===s.c))}
+  redrawTop();
+}
 function grabPic(e){
-  const [x,y]=at(e),cur=S.get(sel),reach=Math.max(110,26/box.width*W);
-  if(cur){const k=COR.findIndex(([a,b])=>Math.hypot(x-cur.d[0]-a*cur.d[2],y-cur.d[1]-b*cur.d[3])<reach);if(k>=0){drag={s:cur,x,y,k,d:[...cur.d]};redraw();return}}
-  const s=picAt(x,y);choose(s?.i||null);if(s){missed=0;drag={s,x,y,k:-1,d:[...s.d]};redraw()}
-  else if(!onPage().some(q=>q.t===2))tip('مفيش صور في الصفحة دي. لو عايز تكتب، اختار لون من تحت.');
-  else if(++missed>1){missed=0;tip('أداة «حرّك الصور» هي المختارة. اختار لون من تحت عشان تكتب.')}
+  const [x,y]=at(e),k=gripAt(x,y),cur=S.get(sel);
+  if(k>=0){drag={s:cur,x,y,k,d:[...cur.d],f:cur.f};redraw();return}
+  const s=picAt(x,y);choose(s?.i||null);if(s){missed=0;drag={s,x,y,k:-1,d:[...s.d],f:s.f};redraw()}
+  else if(!onPage().some(isObj))tip('مفيش صور أو أشكال في الصفحة دي. لو عايز تكتب، اختار لون من تحت.');
+  else if(++missed>1){missed=0;tip('أداة التحريك هي المختارة. اختار لون من تحت عشان تكتب.')}
 }
+const straight=(a,b)=>{const dx=Math.abs(b[0]-a[0]),dy=Math.abs(b[1]-a[1]);return dy<dx*.06?[b[0],a[1]]:dx<dy*.06?[a[0],b[1]]:b};
 function movePic(e){
-  if(!drag)return;const [x,y]=at(e),[a,b,w,h]=drag.s.d;
-  if(drag.k<0)drag.d=[clamp(a+x-drag.x,0,W-w),clamp(b+y-drag.y,0,H-h),w,h];
-  else{const [cx,cy]=COR[drag.k],fx=cx?a:a+w,fy=cy?b:b+h,r=w/h;                        // the opposite corner stays put
-    let nw=Math.max(Math.abs(x-fx),Math.abs(y-fy)*r);nw=clamp(nw,260,Math.min(cx?W-fx:fx,(cy?H-fy:fy)*r));const nh=nw/r;
-    drag.d=[cx?fx:fx-nw,cy?fy:fy-nh,nw,nh]}
+  if(!drag)return;const [x,y]=at(e),s=drag.s,[a,b,w,h]=s.d;
+  if(drag.k<0){drag.d=[clamp(a+x-drag.x,0,Math.max(0,W-w)),clamp(b+y-drag.y,0,Math.max(0,H-h)),w,h];return}
+  if(isLine(s)){const p=ends(s.d,s.f),o=p[1-drag.k],n=straight(o,[x,y]),q=drag.k?boxOf(o,n):boxOf(n,o);drag.d=q.d;drag.f=q.f|(s.f&4);return}
+  const [cx,cy]=COR[drag.k],fx=cx?a:a+w,fy=cy?b:b+h;                                    // the opposite corner stays put
+  if(!keepsRatio(s)){const q=boxOf([fx,fy],[x,y]);drag.d=[q.d[0],q.d[1],Math.max(60,q.d[2]),Math.max(60,q.d[3])];return}
+  const r=w/h,least=s.t===2?260:140;
+  let nw=Math.max(Math.abs(x-fx),Math.abs(y-fy)*r);nw=clamp(nw,least,Math.min(cx?W-fx:fx,(cy?H-fy:fy)*r));const nh=nw/r;
+  drag.d=[cx?fx:fx-nw,cy?fy:fy-nh,nw,nh];
 }
+const change=(s,p)=>{const op=run({swap:{i:s.i,s:{...s,...p}}});did(op);choose(op.swap.i)};
 function dropPic(){
   const g=drag;drag=null;if(!g)return;const d=g.d.map(Math.round);
-  if(S.has(g.s.i)&&d.some((v,k)=>Math.abs(v-g.s.d[k])>3)){const op=run({swap:{i:g.s.i,s:{...g.s,d}}});did(op);choose(op.swap.i)}
+  if(S.has(g.s.i)&&(g.f!==g.s.f||d.some((v,k)=>Math.abs(v-g.s.d[k])>3)))change(g.s,g.s.t===3?{d,f:g.f}:{d});
   redraw();redrawTop();
 }
 function drawSel(c){
-  if(drag&&drag.s.p===pg())drawPic(c,{...drag.s,d:drag.d});
-  const d=drag?.d||S.get(sel)?.d;if(!d||TOOLS[tool][1]!==4||(!drag&&S.get(sel).p!==pg()))return;
-  c.strokeStyle='#ff5a3c';c.lineWidth=12;c.strokeRect(...d);c.fillStyle='#fff';
-  for(const [a,b] of COR){c.beginPath();c.arc(d[0]+a*d[2],d[1]+b*d[3],42,0,7);c.fill();c.stroke()}
+  if(making)drawObj(c,making);
+  if(drag&&drag.s.p===pg())drawObj(c,{...drag.s,d:drag.d,f:drag.f});
+  const s=drag?.s||S.get(sel);if(!s||TOOLS[tool][1]!==4||s.p!==pg())return;const d=drag?.d||s.d,f=drag?drag.f:s.f;
+  c.strokeStyle='#ff5a3c';c.lineWidth=12;c.fillStyle='#fff';if(!isLine(s)){c.lineWidth=s.t===2?12:7;c.strokeRect(...d);c.lineWidth=12}
+  for(const q of grips(s,d,f)){c.beginPath();c.arc(q[0],q[1],42,0,7);c.fill();c.stroke()}
 }
-for(const t of['pointerdown','pointermove','pointerup'])$('pbar').addEventListener(t,e=>e.stopPropagation());   // the board under it must not take the press
+// after something is added it is selected, and the next press on an empty place goes back to writing
+const adopt=s=>{addMany([s]);did({del:[s.i]});pick(MOVE);autoMove=true;choose(s.i)};
+const inkCol=()=>TOOLS[lastInk][1]===0?TOOLS[lastInk][2]:0;
+const newObj=(g,d,f=0)=>({i:rid(),p:pg(),t:3,c:inkCol(),w:wid,o:++order,g,f:f|(fillNow&&!NOFILL.has(g)?4:0),d:d.map(Math.round)});
+function startShape(e){const a=at(e);making={...newObj(kindNow,[a[0],a[1],0,0]),from:a}}
+function growShape(e){
+  if(!making)return;const a=making.from;let b=at(e);
+  if(isLine(making))b=straight(a,b);
+  else{const w=Math.abs(b[0]-a[0]),h=Math.abs(b[1]-a[1]);if(e.shiftKey||(w&&h&&w/h>.88&&w/h<1.14)){const m=Math.min(Math.max(w,h),b[0]<a[0]?a[0]:W-a[0],b[1]<a[1]?a[1]:H-a[1]);b=[a[0]+Math.sign(b[0]-a[0])*m,a[1]+Math.sign(b[1]-a[1])*m]}}
+  const q=boxOf(a,b);making.d=q.d.map(Math.round);making.f=(making.f&4)|(isLine(making)?q.f:0);
+}
+function endShape(){
+  const {from,...s}=making||{};making=null;if(!s.g)return;
+  if(Math.max(s.d[2],s.d[3])<90){const w=isLine(s)?1000:800,h=isLine(s)?0:s.g==='s-brace'?1000:['s-rect','s-round','s-table','s-para','s-trap','s-bubble'].includes(s.g)?560:800,q=s.g==='s-brace'?300:w;   // only a tap: a usual size around it
+    s.d=[clamp(from[0]-q/2,40,W-q-40),clamp(from[1]-h/2,40,H-h-40),q,h].map(Math.round);s.f&=4}
+  adopt(s);
+}
+for(const id of['pbar','mv'])for(const t of['pointerdown','pointermove','pointerup'])$(id).addEventListener(t,e=>e.stopPropagation());   // the board under them must not take the press
+$('mv').onclick=()=>{if(tool===MOVE)pick(lastInk);else{pick(MOVE);autoMove=false}};
 $('delp').onclick=()=>{if(S.has(sel))did({add:delMany([sel])});choose(null)};
+$('pcol').innerHTML=COL.slice(0,5).map((c,k)=>`<button data-k="${k}" aria-label="${TOOLS[k][0]}" title="${TOOLS[k][0]}"><i style="background:${c}"></i></button>`).join('');
+$('pcol').onclick=e=>{const b=e.target.closest('button'),s=S.get(sel);if(b&&s&&s.c!==+b.dataset.k)change(s,{c:+b.dataset.k})};
+$('pfill').onclick=()=>{const s=S.get(sel);if(s)change(s,{f:s.f^4})};
 addEventListener('keydown',e=>{
-  if(!sel||/INPUT/.test(e.target.tagName))return;const c=e.ctrlKey||e.metaKey;
+  if(!sel||/INPUT/.test(e.target.tagName))return;const c=e.ctrlKey||e.metaKey,mv={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key],s=S.get(sel);
   if(e.key==='Delete'||e.key==='Backspace')$('delp').click();
   else if(c&&e.code==='KeyC'&&!String(getSelection())){e.preventDefault();$('copp').click()}
   else if(c&&e.code==='KeyX'){e.preventDefault();$('cutp').click()}
+  else if(mv&&s&&!c){e.preventDefault();const n=e.shiftKey?100:25;change(s,{d:[clamp(s.d[0]+mv[0]*n,0,W-s.d[2]),clamp(s.d[1]+mv[1]*n,0,H-s.d[3]),s.d[2],s.d[3]]})}
 });
-/* copy, cut and paste a picture: on any page, in any lesson, from either device */
+
+/* the two lists */
+const thumb=g=>{const c=document.createElement('canvas');c.width=c.height=88;const x=c.getContext('2d');x.scale(.088,.088);const ln=LINES.has(g),w=g==='s-brace'?300:740,h=ln?(g==='s-numline'?0:560):['s-rect','s-round','s-table','s-para','s-trap'].includes(g)?520:740;
+  drawObj(x,{t:3,g,c:0,w:g==='s-numline'?1:2,f:ln&&h?2:0,d:[500-w/2,500-h/2,w,h]});return c};
+for(const [g,n] of SHAPES){const b=btn('','',()=>{kindNow=g;pops();pick(SHAPE);tip('اسحب على السبورة عشان ترسم الشكل بالحجم اللي عايزه.')});b.title=n;b.setAttribute('aria-label',n);b.dataset.g=g;b.append(thumb(g));$('shl').append(b)}
+$('shf').onclick=()=>{fillNow=!fillNow;$('shf').setAttribute('aria-pressed',fillNow);$('shf').textContent=fillNow?'ملوّن من جوه':'فاضي من جوه'};
+const plain=t=>t.toLowerCase().replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/[\u064b-\u0652]/g,'');
+for(const [n,ar,d] of ICONS){const b=btn('','',()=>{pops();const q=findSpot(1,560,560)||[W/2-280,H/2-280,560,560];adopt(newObj('i-'+n,q));tip('الأيقونة نزلت. اسحبها للمكان اللي عايزه، وكبّرها من الأركان.')});
+  b.title=ar;b.setAttribute('aria-label',ar);b.dataset.q=plain(ar+' '+n);b.innerHTML=`<svg viewBox="0 0 24 24"><path d="${d}"/></svg>`;$('icl').append(b)}
+$('icq').oninput=()=>{const q=plain($('icq').value.trim());let n=0;for(const b of $('icl').children){b.hidden=!!q&&!q.split(/\s+/).every(v=>b.dataset.q.includes(v));if(!b.hidden)n++}$('ic0').hidden=n>0};
+const pops=id=>{for(const k of['shp','icn'])$(k).hidden=k!==id;$('shb').setAttribute('aria-expanded',id==='shp');$('icb').setAttribute('aria-expanded',id==='icn');if(id){menu(false);smenu(false)}};
+$('shb').onclick=()=>pops($('shp').hidden?'shp':'');
+$('icb').onclick=()=>{pops($('icn').hidden?'icn':'');if(!$('icn').hidden&&role==='lap')$('icq').focus()};
+
+/* copy, cut and paste an object: on any page, in any lesson, from either device */
 let clip=null;
-const setClip=c=>{clip=c&&isFile(c.u)&&/^[0-9a-f-]{36}$/.test(c.b)?{u:c.u,b:c.b,w:clamp(+c.w||1000,200,W),h:clamp(+c.h||1000,100,H),away:false}:null;$('pst').hidden=!clip};
-const copyPic=()=>{const s=S.get(sel);if(!s)return false;const c={u:s.u,b:B,w:s.d[2],h:s.d[3]};setClip(c);room?.emit('clip',c);return true};
+const setClip=c=>{
+  const w=clamp(+c?.w||0,0,W),h=clamp(+c?.h||0,0,H);clip=null;
+  if(c?.t===3&&okKind(c.g))clip={t:3,g:c.g,c:int(c.c,0,5),lw:int(c.lw,0,2),f:int(c.f,0,7),w,h,away:false};
+  else if(c&&isFile(c.u)&&/^[0-9a-f-]{36}$/.test(c.b))clip={t:2,u:c.u,b:c.b,w:w||1000,h:h||1000,away:false};
+  $('pst').hidden=!clip};
+const copyPic=()=>{const s=S.get(sel);if(!s)return false;const c={t:s.t,w:s.d[2],h:s.d[3],...(s.t===3?{g:s.g,c:s.c,lw:s.w,f:s.f}:{u:s.u,b:B})};setClip(c);room?.emit('clip',c);return true};
 addEventListener('blur',()=>{if(clip)clip.away=true});          // something newer may have been copied in another program
-$('copp').onclick=()=>{if(copyPic())tip('الصورة اتنسخت. روح للصفحة اللي عايزها ودوس «لصق».')};
-$('cutp').onclick=()=>{if(copyPic()){did({add:delMany([sel])});choose(null);tip('الصورة اتقصّت. روح للصفحة اللي عايزها ودوس «لصق».')}};
+$('copp').onclick=()=>{if(copyPic())tip('اتنسخت. روح للصفحة اللي عايزها ودوس «لصق».')};
+$('cutp').onclick=()=>{if(copyPic()){did({add:delMany([sel])});choose(null);tip('اتقصّت. روح للصفحة اللي عايزها ودوس «لصق».')}};
 let pasting=false;
 async function pastePic(){
   if(!clip||!B||pasting)return;pasting=true;const c=clip,b=B;let u=c.u;
   try{
-    if(c.b!==b){                                                // another lesson gets its own copy of the file
+    if(c.t===2&&c.b!==b){                                                // another lesson gets its own copy of the file
       const path=uid+'/'+c.b+'/'+c.u;let blob=null;try{blob=await(await(await caches.open(IMGC)).match(location.origin+'/sabora-img/'+path))?.blob()}catch{}
       if(!blob)blob=(await sb.storage.from('sabora').download(path)).data;if(!blob)throw 0;if(b!==B)return;
       u=rid()+rid();const pic=await decode(blob);await(await caches.open(IMGC)).put(ckey(u),new Response(blob,{headers:{'content-type':blob.type}}));
       imgs.set(u,{pic,ready:Promise.resolve()});upQ.push(upath(u));upSave();sendFiles();
     }
-    const d=findSpot(c.w/c.h,c.w,c.h)||[(W-c.w)/2,(H-c.h)/2,c.w,c.h],s={i:rid(),p:pg(),t:2,c:0,w:0,o:++order,u,d:d.map(Math.round)};
-    addMany([s]);did({del:[s.i]});pick(TOOLS.findIndex(q=>q[1]===4));choose(s.i);tip('الصورة اتلصقت. اسحبها للمكان اللي عايزه.');
+    const flat=c.w<60||c.h<60,at_=flat?null:findSpot(c.w/c.h,c.w,c.h),d=(at_||[(W-c.w)/2,(H-c.h)/2,c.w,c.h]).map(Math.round),base_={i:rid(),p:pg(),o:++order,d};
+    adopt(c.t===3?{...base_,t:3,g:c.g,c:c.c,w:c.lw,f:c.f}:{...base_,t:2,c:0,w:0,u});tip('اتلصقت. اسحبها للمكان اللي عايزه.');
   }catch{tip('ما قدرتش ألصق الصورة. انسخها تاني وجرّب.')}finally{pasting=false}
 }
 $('pst').onclick=pastePic;
@@ -714,7 +835,7 @@ function pdfOf(jpgs){   // one 4:3 landscape page for each picture
   add(`trailer\n<</Size ${m}/Root 1 0 R>>\nstartxref\n${x}\n%%EOF`);return new Blob(out,{type:'application/pdf'});
 }
 const smenu=o=>{$('smenu').hidden=!o;$('save').setAttribute('aria-expanded',o)};
-$('save').hidden=false;$('save').onclick=()=>{menu(false);smenu($('smenu').hidden)};$('s0').onclick=()=>smenu(false);
+$('save').hidden=false;$('save').onclick=()=>{menu(false);pops();smenu($('smenu').hidden)};$('s0').onclick=()=>smenu(false);
 const lname=()=>$('ttl').textContent;
 $('s1').onclick=async()=>{smenu(false);give(await toBlob(await pageJpeg(pg()),'image/png'),`${lname()} - صفحة ${G.cur+1}.png`)};
 $('s2').onclick=async()=>{smenu(false);note('بيجهّز الملف…');
@@ -831,7 +952,6 @@ const title=()=>{const t=lessons.find(l=>l.id===B)?.title||'سبورة الشر�
 async function fetchLessons(){const{data,error}=await sb.from('sabora_boards').select('id,title,state,files,updated_at').order('updated_at',{ascending:false}).limit(500);if(error)throw error;lessons=data;
   try{localStorage.setItem(KEY+'-list-'+uid,JSON.stringify(data))}catch{}title();return data}
 async function listLessons(){drawLessons();try{await fetchLessons();if(!$('list').querySelector('input'))drawLessons()}catch{}}
-const btn=(t,c,f)=>{const b=document.createElement('button');b.type='button';b.textContent=t;b.className=c;b.onclick=f;return b};
 function drawLessons(){
   $('list').replaceChildren(...lessons.map(l=>{
     const li=document.createElement('li'),op=btn('','op',()=>{panel(false);if(l.id!==B)openBoard(l.id)}),when=document.createElement('small');
