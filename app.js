@@ -47,7 +47,7 @@ async function pull(b){
   redraw();changed();
 }
 
-let sel=null,drag=null,typing=null,grp=null,lasso=null,gmove=null;   // the picture being moved (see pictures below)
+let sel=null,drag=null,typing=null,grp=null,lasso=null,gmove=null,free=null;   // the picture being moved (see pictures below)
 /* ---------- drawing ---------- */
 const board=$('board'),base=$('base').getContext('2d'),top=$('top').getContext('2d');
 let sc=1;
@@ -79,7 +79,8 @@ function paper(c){
   c.stroke();
 }
 const pg=()=>G.l[G.cur];
-const onPage=(p=pg())=>[...S.values()].filter(s=>s.p===p&&s!==drag?.s&&s!==typing?.old&&!gmove?.ids.has(s.i)).sort((a,b)=>a.o-b.o||(a.i<b.i?-1:1));
+const byOrder=(a,b)=>a.o-b.o||(b.g==='f-fill')-(a.g==='f-fill')||(a.z||0)-(b.z||0)||(a.i<b.i?-1:1);   // colours lie under the lines that close them, the newest on top
+const onPage=(p=pg())=>[...S.values()].filter(s=>s.p===p&&s!==drag?.s&&s!==typing?.old&&!gmove?.ids.has(s.i)).sort(byOrder);
 function paint(c,p){paper(c);onPage(p).forEach(s=>ink(c,s))}
 let qBase=0,qTop=0;
 const redraw=()=>{floatDraw(true);if(!qBase)qBase=requestAnimationFrame(()=>{qBase=0;if(sel&&!S.has(sel)&&!drag){const n=now_(sel);choose(S.has(n)?n:null)}if(grp&&!gmove&&[...grp].some(i=>!S.has(i)))chooseMany([...grp].map(now_).filter(i=>S.has(i)));base.setTransform(sc,0,0,sc,0,0);paint(base);ui()})};
@@ -123,6 +124,7 @@ const alias=new Map(),now_=i=>{for(let k=0;k<500&&alias.has(i)&&!S.has(i);k++)i=
 function run(op){
   const back=s=>{const n={...s,i:rid()};alias.set(s.i,n.i);return n};
   if(op.add){const a=op.add.map(back);addMany(a);return{del:a.map(s=>s.i)}}
+  if(op.mix){const gone=delMany(op.mix.del.map(now_)),a=op.mix.add.map(back);addMany(a);return{mix:{del:a.map(s=>s.i),add:gone}}}
   if(op.gswap){const cur=op.gswap.ids.map(i=>S.get(now_(i))),n=op.gswap.items.map((s,k)=>{const q={...s,i:rid()};if(cur[k])alias.set(cur[k].i,q.i);if(s.i!==cur[k]?.i)alias.set(s.i,q.i);return q});
     delMany(cur.filter(Boolean).map(s=>s.i));addMany(n);return{gswap:{ids:n.map(s=>s.i),items:cur.map((s,k)=>s||op.gswap.items[k])}}}
   if(op.swap){const i=now_(op.swap.i),old=S.get(i);if(!old)return op;const n={...op.swap.s,i:rid()};alias.set(i,n.i);if(op.swap.s.i!==i)alias.set(op.swap.s.i,n.i);delMany([i]);addMany([n]);return{swap:{i:n.i,s:old}}}
@@ -132,15 +134,15 @@ function run(op){
   return{add:delMany(op.del.map(now_))};
 }
 const did=op=>{undoS.push(op);if(undoS.length>200)undoS.shift();redoS=[];ui()};
-$('undo').onclick=()=>{const o=undoS.pop();if(o)redoS.push(run(o));ui()};
+$('undo').onclick=()=>{if(free){freeBack();return}const o=undoS.pop();if(o)redoS.push(run(o));ui()};
 $('redo').onclick=()=>{const o=redoS.pop();if(o)undoS.push(run(o));ui()};
-function setG(p){const was=pg();G={...G,...p,t:G.t+1};if(pg()!==was)choose(null);gDirty=true;room?.emit('page',G);present({g:G});persist();redraw();redrawTop()}
+function setG(p){const was=pg();G={...G,...p,t:G.t+1};if(pg()!==was){if(free)freeEnd(false);choose(null)}gDirty=true;room?.emit('page',G);present({g:G});persist();redraw();redrawTop()}
 
 /* ---------- tools ---------- */
 const marker=c=>`<svg viewBox="0 0 34 56"><path d="M14 3h6l2 9H12z" fill="${c}"/><path d="M9 12h16v8H9z" fill="#9aa5a8"/><path d="M7 20h20v36H7z" fill="#f7f9f9"/><path d="M21 20h6v36h-6z" fill="#cfd6d8"/><path d="M7 27h20v7H7z" fill="${c}"/></svg>`;
-const TOOLS=[['أسود',0,0],['أزرق',0,1],['أحمر',0,2],['أخضر',0,3],['بنفسجي',0,4],['هايلايتر',1,5],['ممحاة',2,0],['مؤشر',3,0],['حرّك الصور والأشكال',4,0],['شكل',5,0],['نص',6,0],['تحديد',7,0]];
+const TOOLS=[['أسود',0,0],['أزرق',0,1],['أحمر',0,2],['أخضر',0,3],['بنفسجي',0,4],['هايلايتر',1,5],['ممحاة',2,0],['مؤشر',3,0],['حرّك الصور والأشكال',4,0],['شكل',5,0],['نص',6,0],['تحديد',7,0],['تلوين',8,0]];
 let tool=0,wid=1,lastInk=0;
-const pick=k=>{if(typing)closeText(true);tool=k;autoMove=false;if(TOOLS[k][1]!==4)choose(null);if(TOOLS[k][1]<2)lastInk=k;ui()};
+const pick=k=>{if(typing)closeText(true);if(free)freeEnd(false);tool=k;autoMove=false;if(TOOLS[k][1]!==4)choose(null);if(TOOLS[k][1]<2)lastInk=k;ui()};
 $('pens').innerHTML=TOOLS.slice(0,8).map(([n,t,c],k)=>`<button data-k="${k}" title="${n}" aria-label="${n}">${
   t===0?marker(COL[c]):
   t===1?`<svg viewBox="0 0 34 56"><path d="M11 2 23 6v8H11z" fill="#ffd21f"/><path d="M7 14h20v7H7z" fill="#3c4a4d"/><path d="M4 21h26v35H4z" fill="#ffd21f"/><path d="M22 21h8v35h-8z" fill="#e0b000"/></svg>`:
@@ -167,10 +169,10 @@ function ui(){
   document.querySelectorAll('#pens button').forEach((b,k)=>b.setAttribute('aria-pressed',k===tool));
   $('mv').setAttribute('aria-pressed',tool===MOVE);$('shb').setAttribute('aria-pressed',tool===SHAPE);$('txb').setAttribute('aria-pressed',tool===TEXT);$('mq').setAttribute('aria-pressed',tool===LASSO);
   document.querySelectorAll('#wid button').forEach((b,k)=>b.setAttribute('aria-pressed',k===wid));
-  $('undo').disabled=!undoS.length;$('redo').disabled=!redoS.length;
+  $('undo').disabled=!undoS.length&&!free;$('pot').setAttribute('aria-pressed',tool===POT);$('potc').hidden=tool!==POT;[...$('potc').children].forEach((b,k)=>b.setAttribute('aria-pressed',k===potCol));freeBar();$('redo').disabled=!redoS.length;
   $('prev').disabled=!G.cur;$('pg').textContent=`${G.cur+1} من ${G.l.length}`;$('next').disabled=G.cur>=G.l.length-1;$('bg').textContent=PAPER[G.bg];
   let any=!!mine||lives.size;if(!any)for(const s of S.values())if(s.p===pg()){any=true;break}
-  $('hint').hidden=!!any;
+  $('hint').hidden=!!any||!!free;
 }
 
 /* ---------- pen input ---------- */
@@ -179,7 +181,7 @@ const PALM=2500;   // for this long after the pen, a touch is taken for the rest
 const at=e=>[Math.round(clamp((e.clientX-box.left)/box.width*W,0,W)),Math.round(clamp((e.clientY-box.top)/box.height*H,0,H)),e.pointerType==='pen'?Math.round(clamp(e.pressure,.02,1)*100):50];
 function addPt(e){const p=at(e),d=mine.d,n=d.length;if(n&&Math.hypot(p[0]-d[n-3],p[1]-d[n-2])<5)return;if(n<18000)d.push(...p)}
 let rubAt=null,kind_='',missed=0,downAt=0;
-const scrap=()=>{if(mine)room?.emit('scrap',{i:mine.i});mine=null;laser=null;drag=null;making=null;lasso=null;gmove=null;pid=null;redraw();redrawTop()};
+const scrap=()=>{if(mine)room?.emit('scrap',{i:mine.i});mine=null;laser=null;drag=null;making=null;lasso=null;gmove=null;if(free)free.cur=null;pid=null;redraw();redrawTop()};
 function rub(e){  // fills in between two quick moves so nothing is skipped
   const q=at(e),a=rubAt||q,n=Math.ceil(Math.hypot(q[0]-a[0],q[1]-a[1])/40)||1;rubAt=q;
   for(let k=1;k<=n;k++)rubOne(a[0]+(q[0]-a[0])*k/n,a[1]+(q[1]-a[1])*k/n);
@@ -218,6 +220,7 @@ board.addEventListener('pointerdown',e=>{
   else if(mode===5)startShape(e);
   else if(mode===6)textAt=at(e);
   else if(mode===7)startBox(e);
+  else if(mode===8)potAt=at(e);
   else{laser=at(e);present({pt:laser})}
   redrawTop();
 });
@@ -227,7 +230,8 @@ board.addEventListener('pointermove',e=>{
   const all=(e.getCoalescedEvents?.()||[]).filter(q=>q.timeStamp>=downAt),ev=all.length?all:[e];
   if(mode<2){ev.forEach(addPt);sendLive()}
   else if(mode===2)rub(e);
-  else if(mode===4)movePic(e);
+  else if(mode===4)gmove?growBox(e):movePic(e);
+  else if(mode===8);
   else if(mode===5)growShape(e);
   else if(mode===6)textAt=at(e);
   else if(mode===7)growBox(e);
@@ -240,7 +244,8 @@ const up=e=>{
     put(s);sendInk(s);mark([s.i]);base.setTransform(sc,0,0,sc,0,0);ink(base,s);changed();did({del:[s.i]})}
   else if(mode===2){if(rubbed.length){did({add:rubbed});missed=0}else if(++missed>1){missed=0;note('الممحاة هي المختارة. اختار لون من تحت عشان تكتب.');setTimeout(()=>{if($('note').textContent.startsWith('الممحاة'))note('')},5000)}}
   else if(mode===3){laser=null;present({pt:null})}
-  else if(mode===4)dropPic();
+  else if(mode===4)gmove?endBox():dropPic();
+  else if(mode===8){if(e.type==='pointerup')paintAt(potAt)}
   else if(mode===5)endShape();
   else if(mode===6){if(e.type==='pointerup')openText(textAt)}
   else if(mode===7)endBox();
@@ -286,8 +291,9 @@ function pump(){
   outT=setTimeout(()=>{outT=0;pump()},90);
 }
 const int=(v,a,b)=>Number.isFinite(v)?clamp(Math.round(v),a,b):a, isId=v=>typeof v==='string'&&/^[a-z0-9]{7}$/.test(v);
-const clean=o=>({i:o.i,p:int(o.p,0,999),t:int(o.t,0,4),c:int(o.c,0,5),w:int(o.w,0,2),o:int(o.o,0,1e9),...(o.t===2?{u:o.u}:o.t===3?{g:o.g,f:int(o.f,0,7)}:o.t===4?{x:words(o.x)}:{}),...(o.t>1&&o.r?{r:int(o.r,0,359)}:{})});
-const okPic=s=>s.t<2||(s.d.length===4&&(s.t===2?isFile(s.u)&&s.d[2]>0&&s.d[3]>0:s.t===4?s.x.trim()&&s.d[2]>0&&s.d[3]>0:okKind(s.g)&&s.d[2]>=0&&s.d[3]>=0));
+const outs=q=>(Array.isArray(q)?q:[]).slice(0,60).filter(Array.isArray).map(a=>{const p=a.slice(0,2400).map(v=>int(v,0,1e4));p.length-=p.length%2;return p}).filter(p=>p.length>5);
+const clean=o=>({i:o.i,p:int(o.p,0,999),t:int(o.t,0,4),c:int(o.c,0,o.g==='f-fill'?15:5),w:int(o.w,0,2),o:int(o.o,0,1e9),...(o.t===2?{u:o.u}:o.t===3?{g:o.g,f:int(o.f,0,7),...(String(o.g).startsWith('f-')?{q:outs(o.q)}:{}),...(o.g==='f-fill'?{z:int(o.z,0,1e6)}:{})}:o.t===4?{x:words(o.x)}:{}),...(o.t>1&&o.r?{r:int(o.r,0,359)}:{})});
+const okPic=s=>s.t<2||(s.d.length===4&&(s.t===2?isFile(s.u)&&s.d[2]>0&&s.d[3]>0:s.t===4?s.x.trim()&&s.d[2]>0&&s.d[3]>0:okKind(s.g)&&(!s.q||s.q.length>0)&&s.d[2]>=0&&s.d[3]>=0));
 const parts=new Map();
 function gotInk(m){
   let full=false,any=false;
@@ -321,7 +327,7 @@ function gotG(g){
   if(g&&Number.isFinite(g.t)&&(g.t>G.t||(g.t===G.t&&JSON.stringify(g)>JSON.stringify(G)))){
     const was=pg();G=normG(g);if(pg()!==was)choose(null);present({g:G});persist();redraw()}
 }
-const VER=7;let oldSaid=false;
+const VER=8;let oldSaid=false;
 function gotPeers(all){
   if(!oldSaid&&all.some(p=>(p.presence.ver||(p.sameTab||!p.presence.r?VER:1))>VER)){oldSaid=true;note('فيه تحديث جديد. أعد فتح الصفحة هنا.')}
   if(!oldSaid&&all.some(p=>!p.sameTab&&p.presence.r&&(p.presence.ver||1)<VER)){oldSaid=true;note('الجهاز التاني فاتح نسخة قديمة. أعد فتح الصفحة عليه.')}
@@ -608,6 +614,7 @@ const ngon=(n,r2)=>Array.from({length:r2?n*2:n},(_,k)=>{const a=-Math.PI/2+k*Mat
 const unit=q=>{const X=q.map(v=>v[0]),Y=q.map(v=>v[1]),a=Math.min(...X),b=Math.min(...Y),w=Math.max(...X)-a,h=Math.max(...Y)-b;return q.map(v=>[(v[0]-a)/w,(v[1]-b)/h])};
 const LINES=new Set(['s-line','s-arrow','s-arrow2','s-numline']);
 const SHAPES=[
+  ['f-free','شكل حر: منحنيات وخطوط مستقيمة',(p,x,y,w,h)=>{p.moveTo(x,y+h*.95);p.lineTo(x+w*.12,y+h*.3);p.bezierCurveTo(x+w*.25,y-h*.15,x+w*.55,y,x+w*.6,y+h*.3);p.bezierCurveTo(x+w*.65,y+h*.5,x+w*.95,y+h*.3,x+w,y+h*.55);p.lineTo(x+w*.8,y+h*.95);p.closePath()}],
   ['s-arrow','سهم'],['s-arrow2','سهم بطرفين'],['s-line','خط مستقيم'],['s-numline','خط أعداد'],
   ['s-rect','مستطيل أو مربع',(p,x,y,w,h)=>p.rect(x,y,w,h)],
   ['s-round','مستطيل بأركان مدورة',(p,x,y,w,h)=>p.roundRect(x,y,w,h,Math.min(w,h)*.18)],
@@ -637,7 +644,7 @@ const SHAPES=[
 const NOFILL=new Set([...LINES,'s-axes','s-brace']);
 const SH=new Map(SHAPES.map(q=>[q[0],q[2]])),HID=new Map(SHAPES.filter(q=>q[3]).map(q=>[q[0],q[3]])),IC=new Map(ICONS.map(q=>['i-'+q[0],q[2]])),ICP=new Map();
 const isObj=s=>s.t>1, isLine=s=>s?.t===3&&LINES.has(s.g), keepsRatio=s=>s.t===2||s.t===4||s.g?.startsWith('i-');
-const okKind=g=>SH.has(g)||IC.has(g);
+const okKind=g=>SH.has(g)||IC.has(g)||g==='f-fill';
 const ends=(d,f)=>{const a=[f&1?d[0]+d[2]:d[0],f&2?d[1]+d[3]:d[1]];return[a,[2*d[0]+d[2]-a[0],2*d[1]+d[3]-a[1]]]};
 const boxOf=(a,b)=>({d:[Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.abs(a[0]-b[0]),Math.abs(a[1]-b[1])],f:(a[0]>b[0]?1:0)|(a[1]>b[1]?2:0)});
 const RAD=Math.PI/180;
@@ -666,13 +673,14 @@ function drawObj(c,s){
     if(p){c.translate(x,y);c.scale(w/24,h/24);c.lineWidth=[1.4,2,2.8][s.w]||2;if(s.f&4){c.globalAlpha=.28;c.fill(p);c.globalAlpha=1}c.stroke(p)}
     c.restore();return;
   }
-  const fn=SH.get(s.g);if(fn){c.beginPath();fn(c,x,y,Math.max(w,1),Math.max(h,1));if(s.f&4&&!NOFILL.has(s.g)){c.globalAlpha=.25;c.fill();c.globalAlpha=1}c.stroke();
+  if(s.g==='f-fill'){if(s.q){c.fillStyle=FC[s.c]||FC[0];c.beginPath();trace(c,s);c.fill('evenodd')}c.restore();return}
+  const fn=s.q?p=>trace(p,s):SH.get(s.g);if(fn){c.beginPath();fn(c,x,y,Math.max(w,1),Math.max(h,1));if(s.f&4&&!NOFILL.has(s.g)){c.globalAlpha=.25;c.fill();c.globalAlpha=1}c.stroke();
     const hid_=HID.get(s.g);if(hid_){c.beginPath();hid_(c,x,y,Math.max(w,1),Math.max(h,1));c.setLineDash([lw*2.2,lw*2.2]);c.lineWidth=lw*.75;c.stroke()}}
   c.restore();
 }
 
 /* choosing, moving and sizing: the same for pictures, shapes and icons */
-const COR=[[0,0],[1,0],[0,1],[1,1]],MOVE=8,SHAPE=9,TEXT=10,LASSO=11;
+const COR=[[0,0],[1,0],[0,1],[1,1]],MOVE=8,SHAPE=9,TEXT=10,LASSO=11,POT=12;
 let textAt=null;
 let making=null,adjusting=false,kindNow='s-arrow',fillNow=false,autoMove=false;
 // the handles: two ends of a line; otherwise four corners, then the turning handle
@@ -681,24 +689,28 @@ const grips=(s,d=s.d,f=s.f,a=s.r)=>isLine(s)?ends(d,f):[...COR.map(([p,q])=>toWo
 function picAt(x,y){
   const T=70,all=onPage().filter(isObj).reverse().filter(s=>{
     if(isLine(s)){const [a,b]=ends(s.d,s.f),vx=b[0]-a[0],vy=b[1]-a[1],u=clamp(((x-a[0])*vx+(y-a[1])*vy)/(vx*vx+vy*vy||1),0,1);return Math.hypot(x-a[0]-u*vx,y-a[1]-u*vy)<T+20}
+    if(isFill(s))return holds(s,x,y);
     const [p,q]=toBox(s.d,s.r,x,y);return p>=s.d[0]-T&&p<=s.d[0]+s.d[2]+T&&q>=s.d[1]-T&&q<=s.d[1]+s.d[3]+T});
   // an empty frame gives way to what is inside it, unless its edge was pressed
-  const solid=s=>s.t===2||s.t===4||isLine(s)||s.g.startsWith('i-')||s.f&4||(([p,q])=>Math.min(Math.abs(p-s.d[0]),Math.abs(p-s.d[0]-s.d[2]),Math.abs(q-s.d[1]),Math.abs(q-s.d[1]-s.d[3]))<T*1.5)(toBox(s.d,s.r,x,y));
+  const solid=s=>s.t===2||s.t===4||isLine(s)||isFill(s)||s.g.startsWith('i-')||s.f&4||(([p,q])=>Math.min(Math.abs(p-s.d[0]),Math.abs(p-s.d[0]-s.d[2]),Math.abs(q-s.d[1]),Math.abs(q-s.d[1]-s.d[3]))<T*1.5)(toBox(s.d,s.r,x,y));
   return all.find(solid)||all[0];
 }
 const gripAt=(x,y)=>{const cur=S.get(sel);if(!cur||cur.p!==pg())return -1;// while drawing shapes only the handle itself counts, so the next shape can start right beside this one
   const R=tool>=SHAPE?(kind_==='touch'?Math.max(64,15/box.width*W):60):Math.max(110,26/box.width*W);let k=-1,m=R;grips(cur).forEach((q,n)=>{const v=Math.hypot(x-q[0],y-q[1]);if(v<m){m=v;k=n}});return k};
 function bar(){
-  const s=S.get(sel),l=grp?members():s?[s]:[],draw=tool===SHAPE||tool===TEXT,col=l.filter(q=>q.t!==2&&q.t!==1),same=new Set(col.map(q=>q.c));
+  const s=S.get(sel),l=grp?members():s?[s]:[],draw=tool===SHAPE||tool===TEXT,col=l.filter(q=>q.t!==2&&q.t!==1&&!isFill(q)),same=new Set(col.map(q=>q.c));
   $('pbar').hidden=!l.length;$('pbar').classList.toggle('side',draw);$('copp').hidden=$('cutp').hidden=draw;$('ped').hidden=s?.t!==4;
-  $('pfill').textContent=draw?'تلوين':'تلوين من جوه';$('pfill').hidden=s?.t!==3||NOFILL.has(s.g);$('pfill').setAttribute('aria-pressed',!!(s?.f&4));
+  $('pfill').textContent=draw?'تلوين':'تلوين من جوه';$('pfill').hidden=s?.t!==3||NOFILL.has(s.g)||isFill(s);$('pfill').setAttribute('aria-pressed',!!(s?.f&4));
   $('pcol').hidden=!col.length;[...$('pcol').children].forEach((b,k)=>b.setAttribute('aria-pressed',same.size===1&&same.has(k)));
 }
 function choose(i){sel=i;grp=null;bar();redrawTop()}
 function grabPic(e){
   const [x,y]=at(e),k=gripAt(x,y),cur=S.get(sel);
   if(k>=0){drag={s:cur,x,y,k,d:[...cur.d],f:cur.f,r:cur.r||0,flip:k===4&&spinAt(cur.d,cur.r)[1]};redraw();return}
-  const s=picAt(x,y),was=!!s&&s.i===sel;choose(s?.i||null);if(s){missed=0;drag={was,s,x,y,k:-1,d:[...s.d],f:s.f,r:s.r||0};redraw()}
+  if(grp&&startGroup(e))return;
+  const s=picAt(x,y),was=!!s&&s.i===sel;
+  if(s&&!was&&tool===MOVE){const l=family(s);if(l.length>1){missed=0;autoMove=false;chooseMany(l.map(q=>q.i));gmove={l,b:around(l),k:-1,p:[x,y],z:1,x:0,y:0,a:0,ids:new Set(grp)};redraw();return}}      // a coloured shape moves with its colours
+  choose(s?.i||null);if(s){missed=0;drag={was,s,x,y,k:-1,d:[...s.d],f:s.f,r:s.r||0};redraw()}
   else if(!onPage().some(isObj))tip('مفيش صور أو أشكال في الصفحة دي. لو عايز تكتب، اختار لون من تحت.');
   else if(++missed>1){missed=0;tip('أداة التحريك هي المختارة. اختار لون من تحت عشان تكتب.')}
 }
@@ -723,7 +735,7 @@ function dropPic(){
   redraw();redrawTop();
 }
 function drawSel(c){
-  drawBox(c);
+  drawBox(c);drawFree(c);
   if(making)drawObj(c,making);
   if(drag&&drag.s.p===pg())drawObj(c,{...drag.s,d:drag.d,f:drag.f,r:drag.r});
   const s=drag?.s||S.get(sel);if(!s||TOOLS[tool][1]<4||s.p!==pg())return;const d=drag?.d||s.d,f=drag?drag.f:s.f,a=drag?drag.r:s.r||0,g=grips(s,d,f,a);
@@ -740,32 +752,34 @@ const adopt=s=>{addMany([s]);did({del:[s.i]});if(!(tool===SHAPE&&s.g===kindNow)&
 let shCol=0;
 const inkCol=()=>TOOLS[lastInk][1]===0?TOOLS[lastInk][2]:0;
 const newObj=(g,d,f=0)=>({i:rid(),p:pg(),t:3,c:tool===SHAPE?shCol:inkCol(),w:wid,o:++order,g,f:f|(fillNow&&!NOFILL.has(g)?4:0),d:d.map(Math.round)});
-function startShape(e){const a=at(e);making={...newObj(kindNow,[a[0],a[1],0,0]),from:a}}
+function startShape(e){if(kindNow==='f-free'){freeDown(e);return}const a=at(e);making={...newObj(kindNow,[a[0],a[1],0,0]),from:a}}
 function growShape(e){
+  if(free){(e.getCoalescedEvents?.().length?e.getCoalescedEvents():[e]).forEach(freeMove);return}
   if(!making)return;const a=making.from;let b=at(e);
   if(isLine(making))b=straight(a,b);
   else{const w=Math.abs(b[0]-a[0]),h=Math.abs(b[1]-a[1]);if(e.shiftKey||(w&&h&&w/h>.88&&w/h<1.14)){const m=Math.min(Math.max(w,h),b[0]<a[0]?a[0]:W-a[0],b[1]<a[1]?a[1]:H-a[1]);b=[a[0]+Math.sign(b[0]-a[0])*m,a[1]+Math.sign(b[1]-a[1])*m]}}
   const q=boxOf(a,b);making.d=q.d.map(Math.round);making.f=(making.f&4)|(isLine(making)?q.f:0);
 }
 function endShape(){
+  if(free){freeUp();return}
   const {from,...s}=making||{};making=null;if(!s.g)return;
   if(Math.max(s.d[2],s.d[3])<90){const w=isLine(s)?1000:800,h=isLine(s)?0:s.g==='s-brace'?1000:['s-rect','s-round','s-table','s-para','s-trap','s-bubble'].includes(s.g)?560:800,q=s.g==='s-brace'?300:w;   // only a tap: a usual size around it
     s.d=[clamp(from[0]-q/2,40,W-q-40),clamp(from[1]-h/2,40,H-h-40),q,h].map(Math.round);s.f&=4}
   adopt(s);
 }
-for(const id of['pbar','mv','mq'])for(const t of['pointerdown','pointermove','pointerup'])$(id).addEventListener(t,e=>e.stopPropagation());   // the board under them must not take the press
+for(const id of['pbar','mv','mq','fb','potc'])for(const t of['pointerdown','pointermove','pointerup'])$(id).addEventListener(t,e=>e.stopPropagation());   // the board under them must not take the press
 $('mv').onclick=()=>{if(tool===MOVE)pick(lastInk);else{pick(MOVE);autoMove=false;choose(sel)}};
 $('pcol').innerHTML=COL.slice(0,5).map((c,k)=>`<button data-k="${k}" aria-label="${TOOLS[k][0]}" title="${TOOLS[k][0]}"><i style="background:${c}"></i></button>`).join('');
 $('pcol').onclick=e=>{
   const b=e.target.closest('button'),s=S.get(sel);if(!b)return;const k=+b.dataset.k;if(tool===SHAPE||tool===TEXT)shCol=k;
-  if(grp){const l=members().filter(q=>q.t!==2&&q.t!==1&&q.c!==k),all=[...grp];if(l.length){const op=run({gswap:{ids:l.map(q=>q.i),items:l.map(q=>({...q,c:k}))}});did(op);chooseMany(all.map(now_))}}
-  else if(s&&s.c!==k)change(s,{c:k});
+  if(grp){const l=members().filter(q=>q.t!==2&&q.t!==1&&!isFill(q)&&q.c!==k),all=[...grp];if(l.length){const op=run({gswap:{ids:l.map(q=>q.i),items:l.map(q=>({...q,c:k}))}});did(op);chooseMany(all.map(now_))}}
+  else if(s&&!isFill(s)&&s.c!==k)change(s,{c:k});
 };
 $('pfill').onclick=()=>{const s=S.get(sel);if(!s)return;if(tool===SHAPE)setFill(!(s.f&4));change(s,{f:s.f^4})};
 /* the two lists */
 const thumb=g=>{const c=document.createElement('canvas');c.width=c.height=88;const x=c.getContext('2d');x.scale(.088,.088);const ln=LINES.has(g),w=g==='s-brace'?300:740,h=ln?(g==='s-numline'?0:560):['s-rect','s-round','s-table','s-para','s-trap'].includes(g)?520:740;
   drawObj(x,{t:3,g,c:0,w:g==='s-numline'?1:2,f:ln&&h?2:0,d:[500-w/2,500-h/2,w,h]});return c};
-for(const [g,n] of SHAPES){const b=btn('','',()=>{kindNow=g;if(tool!==SHAPE)shCol=inkCol();pops();pick(SHAPE);tip('اسحب على السبورة عشان ترسم. وكرّر الشكل براحتك لحد ما تختار قلم.')});b.title=n;b.setAttribute('aria-label',n);b.dataset.g=g;b.append(thumb(g));$('shl').append(b)}
+for(const [g,n] of SHAPES){const b=btn('','',()=>{kindNow=g;if(tool!==SHAPE)shCol=inkCol();pops();pick(SHAPE);tip(g==='f-free'?'دوسة بتعمل خط مستقيم، وسحبة بتعمل منحنى. ارجع للنقطة البرتقالي عشان تقفله.':'اسحب على السبورة عشان ترسم. وكرّر الشكل براحتك لحد ما تختار قلم.')});b.title=n;b.setAttribute('aria-label',n);b.dataset.g=g;b.append(thumb(g));$('shl').append(b)}
 const setFill=v=>{fillNow=v;$('shf').setAttribute('aria-pressed',v);$('shf').textContent=v?'ملوّن من جوه':'فاضي من جوه'};
 $('shf').onclick=()=>setFill(!fillNow);
 const plain=t=>t.toLowerCase().replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/[\u064b-\u0652]/g,'');
@@ -775,6 +789,172 @@ $('icq').oninput=()=>{const q=plain($('icq').value.trim());let n=0;for(const b o
 const pops=id=>{for(const k of['shp','icn'])$(k).hidden=k!==id;$('shb').setAttribute('aria-expanded',id==='shp');$('icb').setAttribute('aria-expanded',id==='icn');if(id){menu(false);smenu(false)}};
 $('shb').onclick=()=>pops($('shp').hidden?'shp':'');
 $('icb').onclick=()=>{pops($('icn').hidden?'icn':'');if(!$('icn').hidden&&role==='lap')$('icq').focus()};
+
+/* ---------- a free closed shape: a tap adds a straight side, a drag adds a curve ---------- */
+// t=3 with g 'f-free' (an outline) or 'f-fill' (a coloured area); q = closed outlines, each [x,y,x,y,…] in ten-thousandths of the box d
+// free = {p,segs:[[x,y]…][],cur:[[x,y]…]|null}
+const freePts=()=>free?free.segs.flat():[];
+const reach=()=>Math.max(80,22/box.width*W);
+// keeps the bends and drops the points that add nothing
+function thin(p,eps){
+  if(p.length<3)return p;const keep_=new Uint8Array(p.length),st=[[0,p.length-1]];keep_[0]=keep_[p.length-1]=1;
+  while(st.length){const [a,b]=st.pop(),[x,y]=p[a],vx=p[b][0]-x,vy=p[b][1]-y,q=vx*vx+vy*vy;let m=eps,n=-1;
+    for(let k=a+1;k<b;k++){const u=q?clamp(((p[k][0]-x)*vx+(p[k][1]-y)*vy)/q,0,1):0,v=Math.hypot(p[k][0]-x-u*vx,p[k][1]-y-u*vy);if(v>m){m=v;n=k}}
+    if(n>0){keep_[n]=1;st.push([a,n],[n,b])}}
+  return p.filter((_,k)=>keep_[k]);
+}
+function smooth(p){
+  const r=[p[0]];let left=26;
+  for(let k=1;k<p.length;k++){let [x,y]=p[k-1];const L=Math.hypot(p[k][0]-x,p[k][1]-y);let u=0;while(L-u>=left){u+=left;left=26;r.push([x+(p[k][0]-x)*u/L,y+(p[k][1]-y)*u/L])}left-=L-u}
+  r.push(p[p.length-1]);
+  for(let n=0;n<7;n++)for(let k=1,a=r[0];k<r.length-1;k++){const b=r[k];r[k]=[(a[0]+2*b[0]+r[k+1][0])/4,(a[1]+2*b[1]+r[k+1][1])/4];a=b}
+  return r;
+}
+const along=p=>{let l=0;for(let k=1;k<p.length;k++)l+=Math.hypot(p[k][0]-p[k-1][0],p[k][1]-p[k-1][1]);return l};
+function freeBar(){$('fb').hidden=!free||free.p!==pg();if(free)$('fb1').disabled=freePts().length<3;$('undo').disabled=!undoS.length&&!free}
+function freeDown(e){
+  if(free&&free.p!==pg())freeEnd(false);
+  if(!free){choose(null);free={p:pg(),segs:[],cur:null}}
+  free.cur=[at(e).slice(0,2)];freeBar();
+}
+function freeMove(e){if(!free?.cur)return;const p=at(e),q=free.cur[free.cur.length-1];if(Math.hypot(p[0]-q[0],p[1]-q[1])>4)free.cur.push([p[0],p[1]])}
+function freeUp(){
+  const c=free?.cur;if(!c)return;free.cur=null;const R=reach(),all=freePts(),first=all[0],last=all[all.length-1],a=c[0],b=c[c.length-1],gap=(p,q)=>Math.hypot(p[0]-q[0],p[1]-q[1]);
+  const tap=Math.max(...c.map(p=>gap(p,a)))<Math.max(50,14/box.width*W);
+  if(tap){
+    if(!first)free.segs.push([a]);
+    else if(gap(a,first)<R&&all.length>2)return freeEnd(true);
+    else if(gap(a,last)>30)free.segs.push([straight(last,a)]);
+  }else{
+    let p=c;if(last&&gap(a,last)<R)p=[last,...c.filter((_,k)=>k>2||gap(c[k],last)>30)];
+    const s=p[0],L=gap(s,b),vx=b[0]-s[0],vy=b[1]-s[1],off=L?Math.max(...p.map(q=>Math.abs((q[0]-s[0])*vy-(q[1]-s[1])*vx)/L)):1e9,flat_=L>along(p)*.93&&off<L*.035,f=first||s,shut=gap(b,f)<R&&(all.length>2||along(p)>R*4);
+    p=flat_?[s,shut?f:straight(s,b)]:smooth(p);if(shut&&!flat_)p[p.length-1]=f;if(last===s)p=p.slice(1);if(shut)p=p.slice(0,-1);
+    if(shut&&!last&&!flat_)for(let n=0;n<8;n++)for(let k=-5;k<6;k++){const N=p.length,u=p[(k-1+N)%N],v=p[(k+N)%N],w=p[(k+1)%N<0?(k+1+N)%N:(k+1)%N];p[(k+N)%N]=[(u[0]+2*v[0]+w[0])/4,(u[1]+2*v[1]+w[1])/4]}      // one loop: no corner where it closes
+
+    free.segs.push(p);if(shut&&freePts().length>2)return freeEnd(true);
+  }
+  freeBar();redraw();
+}
+function freeBack(){if(!free)return;free.segs.pop();free.cur=null;if(!free.segs.length)free=null;freeBar();ui();redrawTop()}
+const packed=(list,d)=>list.map(p=>p.flatMap(([x,y])=>[Math.round((x-d[0])/d[2]*1e4),Math.round((y-d[1])/d[3]*1e4)]));
+const extent=p=>{let x=1e9,y=1e9,r=-1e9,b=-1e9;for(const [a,c] of p){if(a<x)x=a;if(a>r)r=a;if(c<y)y=c;if(c>b)b=c}x=Math.floor(x);y=Math.floor(y);return[x,y,Math.max(1,Math.ceil(r)-x),Math.max(1,Math.ceil(b)-y)]};
+function freeEnd(stay){                             // stay: the shape is selected and drawing goes on; otherwise it is only kept
+  const f=free;if(!f)return;let p=f.segs.flat();free=null;freeBar();
+  if(p.length>2){for(let k=1.2;k<9;k++){const q=thin([...p,p[0]],k).slice(0,-1);if(q.length<600){p=q;break}}}
+  const d=p.length>2?extent(p):null;
+  if(d&&p.length<600&&Math.min(d[2],d[3])>=30){const s={...newObj('f-free',d),p:f.p,c:shCol,q:packed([p],d)};if(stay)adopt(s);else{addMany([s]);did({del:[s.i]})}}
+  else if(stay)tip('الشكل لسه مش مقفول. ضيف نقطة كمان.');
+  redraw();redrawTop();
+}
+function drawFree(c){
+  if(!free||free.p!==pg())return;const p=[...freePts(),...(free.cur||[])];if(!p.length)return;const f=p[0];
+  c.save();c.lineCap=c.lineJoin='round';c.strokeStyle=COL[shCol];c.lineWidth=[12,20,34][wid];c.beginPath();p.forEach((q,k)=>c[k?'lineTo':'moveTo'](...q));c.stroke();
+  c.lineWidth=12;c.strokeStyle='#ff5a3c';c.fillStyle='#fff';const l=p[p.length-1];if(l!==f){c.beginPath();c.arc(...l,30,0,7);c.fill();c.stroke()}c.fillStyle='#ff5a3c';c.beginPath();c.arc(...f,52,0,7);c.fill();c.strokeStyle='#fff';c.stroke();c.restore();
+}
+$('fb1').onclick=()=>freeEnd(true);$('fb2').onclick=freeBack;$('fb3').onclick=()=>{free=null;freeBar();ui();redrawTop()};
+addEventListener('keydown',e=>{if(!free||/INPUT|TEXTAREA/.test(e.target.tagName))return;if(e.key==='Enter'){e.preventDefault();freeEnd(true)}else if(e.key==='Backspace'){e.preventDefault();e.stopImmediatePropagation();freeBack()}else if(e.key==='Escape')$('fb3').click()},true);
+
+/* ---------- the paint pot: colours the closed area that was pressed, whatever closes it ---------- */
+const FC=['#e23b2e','#ffd9d3','#ff8f1f','#ffe3c2','#ffd21f','#fff4b8','#3fae4a','#d3f0d0','#14b3c4','#cdf1f4','#2f74e6','#d3e3ff','#9441c6','#ecd9f8','#8a6142','#dfe3e4'];
+const FN=['أحمر','أحمر فاتح','برتقالي','برتقالي فاتح','أصفر','أصفر فاتح','أخضر','أخضر فاتح','تركواز','تركواز فاتح','أزرق','أزرق فاتح','بنفسجي','بنفسجي فاتح','بني','رمادي فاتح'];
+const isFill=s=>s?.g==='f-fill';
+let potCol=4,potAt=null;                            // 16 = take the colour away
+// the page is looked at in cells of 3 units
+const GC=3,GW=Math.ceil(W/GC),GH=Math.ceil(H/GC);let pot_=null;
+function potCtx(){if(!pot_){const c=document.createElement('canvas');c.width=GW;c.height=GH;pot_=c.getContext('2d',{willReadFrequently:true})}pot_.setTransform(1,0,0,1,0,0);pot_.clearRect(0,0,GW,GH);pot_.setTransform(1/GC,0,0,1/GC,0,0);return pot_}
+const solidOf=f=>{const c=potCtx();f(c);const a=c.getImageData(0,0,GW,GH).data,m=new Uint8Array(GW*GH);for(let k=0;k<m.length;k++)if(a[k*4+3]>80)m[k]=1;return m};
+function flood(open,k0){                            // null when it runs to the edge of the page: the area is not closed
+  const m=new Uint8Array(GW*GH),st=new Int32Array(GW*GH);let n=1;st[0]=k0;m[k0]=1;
+  while(n){const k=st[--n],x=k%GW;if(x===0||x===GW-1||k<GW||k>=GW*(GH-1))return null;
+    for(const j of[k-1,k+1,k-GW,k+GW])if(!m[j]&&open(j)){m[j]=1;st[n++]=j}}
+  return m;
+}
+function areaAt(x,y){
+  const wall=solidOf(c=>{for(const s of onPage())if(!s.t)ink(c,{...s,c:0});else if(s.t===3&&!isFill(s))drawObj(c,{...s,c:0,f:s.f&~4})});
+  let k0=-1;for(let r=0,gx=Math.floor(x/GC),gy=Math.floor(y/GC);r<7&&k0<0;r++)for(let b=-r;b<=r&&k0<0;b++)for(let a=-r;a<=r;a++){const u=gx+a,v=gy+b;if(u>0&&v>0&&u<GW-1&&v<GH-1&&!wall[v*GW+u]){k0=v*GW+u;break}}
+  if(k0<0)return null;
+  let m=flood(j=>!wall[j],k0);
+  if(!m){                                           // a small gap where two lines nearly meet does not let the colour out
+    const far=new Uint8Array(GW*GH).fill(255);let q=[];for(let k=0;k<wall.length;k++)if(wall[k]){far[k]=0;q.push(k)}
+    for(let v=1;v<=28;v++){const z=[];for(const k of q){const a=k%GW;for(const j of[a?k-1:-1,a<GW-1?k+1:-1,k-GW,k+GW])if(j>=0&&j<far.length&&far[j]===255){far[j]=v;z.push(j)}}q=z}
+    for(const R of[7,15,27]){let s=k0;if(far[s]<=R){let best=-1,bd=1e9;const gx=k0%GW,gy=Math.floor(k0/GW);for(let b=-R*2;b<=R*2;b++)for(let a=-R*2;a<=R*2;a++){const u=gx+a,v=gy+b,j=v*GW+u;if(u>0&&v>0&&u<GW&&v<GH&&far[j]>R&&a*a+b*b<bd){bd=a*a+b*b;best=j}}if(best<0)continue;s=best}
+      const i=flood(j=>far[j]>R,s);if(!i)continue;
+      // the inside and the outside both grow back to the lines, and meet across the gap
+      const own=new Uint8Array(GW*GH);let f=[];for(let k=0;k<own.length;k++)if(far[k]>R){own[k]=i[k]?1:2;f.push(k)}
+      while(f.length){const z=[];for(const k of f){const a=k%GW;for(const j of[a?k-1:-1,a<GW-1?k+1:-1,k-GW,k+GW])if(j>=0&&j<own.length&&!own[j]&&!wall[j]){own[j]=own[k];z.push(j)}}f=z}
+      m=own.map(v=>v===1?1:0);break}
+  }
+  if(!m)return null;
+  const covers=onPage().filter(s=>(s.t===2||isFill(s)||(s.t===3&&s.f&4))&&holds(s,x,y)),n=covers.some(s=>s.t===3&&!isFill(s))?1:2;
+  for(let r=0;r<n;r++){const z=[];for(let k=GW+1;k<m.length-GW-1;k++)if(!m[k]&&wall[k]&&(m[k-1]===1||m[k+1]===1||m[k-GW]===1||m[k+GW]===1))z.push(k);z.forEach(k=>m[k]=1)}   // a little way under the lines, never past them
+  return{m,covers};
+}
+// the outlines of a mask, holes included
+function outlines(m){
+  const next=new Map(),V=GW+1,add=(a,b)=>{const q=next.get(a);if(q)q.push(b);else next.set(a,[b])};
+  for(let y=0;y<GH;y++)for(let x=0;x<GW;x++){const k=y*GW+x;if(!m[k])continue;const a=y*V+x;
+    if(!y||!m[k-GW])add(a,a+1);if(x===GW-1||!m[k+1])add(a+1,a+V+1);if(y===GH-1||!m[k+GW])add(a+V+1,a+V);if(!x||!m[k-1])add(a+V,a)}
+  const out=[];
+  while(next.size){const s=next.keys().next().value;let a=s,was=0;const p=[];
+    do{const q=next.get(a);let n=0;if(q.length>1&&was){const right={1:V,[V]:-1,[-1]:-V,[-V]:1}[was];n=Math.max(0,q.indexOf(a+right))}const b=q.splice(n,1)[0];if(!q.length)next.delete(a);
+      p.push([((a%V)+(b%V))/2*GC,(Math.floor(a/V)+Math.floor(b/V))/2*GC]);was=b-a;a=b}while(a!==s);
+    let z=0;for(let k=0;k<p.length;k++){const u=p[k],v=p[(k+1)%p.length];z+=u[0]*v[1]-v[0]*u[1]}if(Math.abs(z)/2>40*GC*GC)out.push(p)}
+  for(let e=1.8;e<20;e*=1.4){const r=out.map(p=>{const h=p.length>>1;return[...thin(p.slice(0,h+1),e).slice(0,-1),...thin([...p.slice(h),p[0]],e).slice(0,-1)]}).filter(p=>p.length>2);if(r.reduce((n,p)=>n+p.length,0)<1100&&r.length<60)return r}
+  return out.sort((a,b)=>b.length-a.length).slice(0,20).map(p=>thin(p,20)).filter(p=>p.length>2);
+}
+function fillOf(m,o,z,c){const l=outlines(m);if(!l.length)return null;const d=extent(l.flat());return{i:rid(),p:pg(),t:3,c,w:0,o,g:'f-fill',f:0,z,d,q:packed(l,d)}}
+function paintAt([x,y]){
+  const r=areaAt(x,y);if(!r){tip('المساحة دي مفتوحة. قفّل الخطوط حواليها الأول وبعدين لوّنها.');return}
+  const {m,covers}=r,gone=[],add=[],fills=onPage().filter(isFill);let same_=false;
+  for(const s of fills){const b=solidOf(c=>drawObj(c,{...s,c:0}));let n=0,h=0;for(let k=0;k<b.length;k++)if(b[k]){n++;if(m[k])h++}
+    if(h>=n*.9){gone.push(s);if(s.c===potCol&&gone.length===1){let a=0;for(let k=0;k<m.length;k++)a+=m[k];same_=n>a*.95}}
+    else if(potCol>15&&h>n*.02){for(let k=0;k<b.length;k++)if(m[k])b[k]=0;gone.push(s);const q=fillOf(b,s.o,s.z,s.c);if(q)add.push(q)}}      // one part of a bigger coloured area
+  if(potCol>15){if(!gone.length){const f=covers.find(s=>s.t===3&&!isFill(s));if(f)did(run({swap:{i:f.i,s:{...f,f:f.f&~4}}}));else tip('المساحة دي مفيهاش لون.');return}}
+  else{
+    if(same_&&gone.length===1)return;
+    const under=Math.max(0,...covers.filter(s=>!gone.includes(s)).map(s=>isFill(s)?s.o:s.o+1)),q=fillOf(m,under,1+Math.max(0,...fills.map(s=>s.z||0)),potCol);if(q)add.push(q);
+  }
+  add.forEach(s=>S.has(s.i)||(s.i=rid()));did(run({mix:{del:gone.map(s=>s.i),add}}));
+}
+$('potc').innerHTML=FC.map((c,k)=>`<button data-k="${k}" title="${FN[k]}" aria-label="${FN[k]}"><i style="background:${c}"></i></button>`).join('')+'<button data-k="16" id="pot0">شيل اللون</button>';
+$('potc').onclick=e=>{const b=e.target.closest('button');if(b){potCol=+b.dataset.k;ui()}};
+$('pot').onclick=()=>{pops();menu(false);smenu(false);if(tool===POT)pick(lastInk);else{pick(POT);tip('اختار لون، ودوس جوه أي مساحة مقفولة عشان تتلوّن.')}};
+
+/* ---------- what belongs together: an outline, the lines that divide it, its colours, and what is written in it ---------- */
+const trace=(p,s,[x,y,w,h]=s.d)=>{for(const a of s.q){for(let k=0;k<a.length;k+=2)p[k?'lineTo':'moveTo'](x+a[k]/1e4*w,y+a[k+1]/1e4*h);p.closePath()}};
+const paths=new WeakMap(),hit_=document.createElement('canvas').getContext('2d');
+function pathOf(s){                                 // in the unturned box
+  let p=paths.get(s);if(p)return p;p=new Path2D();const [x,y,w,h]=s.d;
+  if(s.t<2){for(let k=0;k<s.d.length;k+=3)p[k?'lineTo':'moveTo'](s.d[k],s.d[k+1])}
+  else if(isLine(s)){const [a,b]=ends(s.d,s.f);p.moveTo(...a);p.lineTo(...b)}
+  else if(s.q)trace(p,s);
+  else if(s.g?.startsWith('i-'))p.addPath(new Path2D(IC.get(s.g)||''),new DOMMatrix([w/24,0,0,h/24,x,y]));
+  else if(SH.get(s.g))SH.get(s.g)(p,x,y,Math.max(w,1),Math.max(h,1));
+  else p.rect(x,y,w,h);
+  paths.set(s,p);return p;
+}
+const local=(s,x,y)=>s.t>1?toBox(s.d,s.r,x,y):[x,y];
+const holds=(s,x,y)=>{const c=hit_;return c.isPointInPath(pathOf(s),...local(s,x,y),'evenodd')};
+function touches(f,s){                              // does this line run along the edge of this coloured area?
+  const c=hit_;c.lineWidth=70+(s.t<2?PW[s.w]:40);const p=pathOf(s),e=[];
+  for(const a of f.q){for(let k=0;k<a.length;k+=2){const j=(k+2)%a.length,u=[a[k],a[k+1]],v=[a[j],a[j+1]],n=Math.ceil(Math.hypot((v[0]-u[0])*f.d[2],(v[1]-u[1])*f.d[3])/1e4/50)||1;for(let z=0;z<n;z++)e.push(toWorld(f.d,f.r,f.d[0]+(u[0]+(v[0]-u[0])*z/n)/1e4*f.d[2],f.d[1]+(u[1]+(v[1]-u[1])*z/n)/1e4*f.d[3]))}}
+  const g=Math.ceil(e.length/150);let n=0,h=0;for(let k=0;k<e.length;k+=g){n++;if(c.isPointInStroke(p,...local(s,...e[k])))h++}return h>=Math.max(2,n*.08);
+}
+function family(s){
+  if(s.t!==3)return[s];const all=onPage(),fills=all.filter(isFill);if(!fills.length)return[s];
+  const lines=all.filter(q=>!q.t||(q.t===3&&!isFill(q))),got=new Set([s]),todo=[s];
+  while(todo.length){const q=todo.pop();for(const v of isFill(q)?lines:fills)if(!got.has(v)&&(isFill(q)?touches(q,v):touches(v,q))){got.add(v);todo.push(v)}}
+  if(got.size<2)return[s];const b=around([...got]);
+  for(const q of all)if(!got.has(q)&&q.t!==2){const z=sbox(q);if(z[0]>b[0]&&z[1]>b[1]&&z[0]+z[2]<b[0]+b[2]&&z[1]+z[3]<b[1]+b[3])got.add(q)}
+  return all.filter(q=>got.has(q));
+}
+// turning a whole group about its middle
+function turned(s,[mx,my],a){
+  const go=(x,y)=>{const q=turn(x-mx,y-my,a);return[mx+q[0],my+q[1]]};
+  if(s.t<2){const d=[...s.d];for(let k=0;k<d.length;k+=3)[d[k],d[k+1]]=go(d[k],d[k+1]);return{...s,d}}
+  if(isLine(s)){const [p,q]=ends(s.d,s.f),n=boxOf(go(...p),go(...q));return{...s,d:n.d,f:n.f|(s.f&4)}}
+  const m=mid(s.d),n=go(...m);return{...s,d:[n[0]-s.d[2]/2,n[1]-s.d[3]/2,s.d[2],s.d[3]],r:Math.round((s.r||0)+a+360)%360};
+}
 
 /* ---------- text typed on the board ---------- */
 // type 4: x=the words, d=[x,y,width,height]; the letters take their size from the height of the box
@@ -839,7 +1019,7 @@ function sbox(s){
   boxes.set(s,b);return b;
 }
 const around=l=>{const b=l.map(sbox),x=Math.min(...b.map(q=>q[0])),y=Math.min(...b.map(q=>q[1]));return[x,y,Math.max(...b.map(q=>q[0]+q[2]))-x,Math.max(...b.map(q=>q[1]+q[3]))-y]};
-const members=()=>grp?[...grp].map(i=>S.get(i)).filter(Boolean).sort((a,b)=>a.o-b.o):[];
+const members=()=>grp?[...grp].map(i=>S.get(i)).filter(Boolean).sort(byOrder):[];
 function chooseMany(ids){sel=null;grp=ids.length?new Set(ids):null;bar();redrawTop()}
 // counted in when at least half of it is inside
 function caught(s,[x,y,w,h]){
@@ -850,15 +1030,22 @@ function caught(s,[x,y,w,h]){
 const near=(s,x,y)=>{if(s.t>1)return false;const R=60+(s.t?HW:PW)[s.w]/2;for(let k=0;k<s.d.length;k+=3)if(Math.hypot(s.d[k]-x,s.d[k+1]-y)<R)return true;return false};
 const GP=34,gframe=b=>[b[0]-GP,b[1]-GP,b[2]+2*GP,b[3]+2*GP];
 function startBox(e){
-  const p=at(e),l=members();
-  if(l.length){
-    const b=around(l),f=gframe(b),R=Math.max(90,22/box.width*W),k=COR.findIndex(([a,c])=>Math.hypot(p[0]-f[0]-a*f[2],p[1]-f[1]-c*f[3])<R);
-    if(k>=0||(p[0]>f[0]&&p[0]<f[0]+f[2]&&p[1]>f[1]&&p[1]<f[1]+f[3])){gmove={l,b,k,p,z:1,x:0,y:0,ids:new Set(grp)};redraw();return}
-  }
+  if(startGroup(e))return;const p=at(e);
   chooseMany([]);lasso={a:p,b:p};
+}
+const gspin=f=>{const [q,d]=spinAt([f[0]+GP,f[1]+GP,f[2]-2*GP,f[3]-2*GP],0);return[[q[0],q[1]+(d?GP:-GP)],d]};
+function startGroup(e){
+  const p=at(e),l=members();
+  if(l.length&&l[0].p===pg()){
+    const b=around(l),f=gframe(b),R=Math.max(90,22/box.width*W),k=COR.findIndex(([a,c])=>Math.hypot(p[0]-f[0]-a*f[2],p[1]-f[1]-c*f[3])<R);
+    const [h,flip]=gspin(f);if(Math.hypot(p[0]-h[0],p[1]-h[1])<R){gmove={l,b,k:4,p,z:1,x:0,y:0,a:0,flip,ids:new Set(grp)};redraw();return true}
+    if(k>=0||(p[0]>f[0]&&p[0]<f[0]+f[2]&&p[1]>f[1]&&p[1]<f[1]+f[3])){gmove={l,b,k,p,z:1,x:0,y:0,a:0,again:true,ids:new Set(grp)};redraw();return true}
+  }
+  return false;
 }
 function growBox(e){
   const p=at(e);if(lasso){lasso.b=p;return}if(!gmove)return;const g=gmove,[x,y,w,h]=g.b;
+  if(g.k===4){let v=Math.atan2(p[1]-y-h/2,p[0]-x-w/2)/RAD+90+(g.flip?180:0);v=((v%360)+360)%360;const n=Math.round(v/15)*15;if(Math.abs(v-n)<(n%45?2.5:5))v=n;g.a=Math.round(v)%360;return}
   if(g.k<0){g.x=w>W?0:clamp(p[0]-g.p[0],-x,W-x-w);g.y=h>H?0:clamp(p[1]-g.p[1],-y,H-y-h);return}
   const [cx,cy]=COR[g.k],fx=cx?x:x+w,fy=cy?y:y+h,far=Math.hypot(w,h)+GP*2.8;let z=((p[0]-fx)*(cx?1:-1)*w+(p[1]-fy)*(cy?1:-1)*h)/(w*w+h*h||1)*Math.hypot(w,h)/far;
   z=clamp(z,.15,Math.min(8,(cx?W-fx:fx)/Math.max(w,1),(cy?H-fy:fy)/Math.max(h,1)));g.z=z;g.x=fx*(1-z);g.y=fy*(1-z);        // everything is placed at p*z+(x,y)
@@ -872,16 +1059,21 @@ function endBox(){
     const l=onPage().filter(s=>caught(s,q));chooseMany(l.map(s=>s.i));if(!l.length)tip('مفيش حاجة جوه المربع. اسحبه حوالين الكتابة أو الصور كلها.');return;
   }
   const g=gmove;gmove=null;if(!g)return;
+  if(g.a){const o=mid(g.b),l=g.l.filter(s=>S.has(s.i)),n=l.map(s=>turned(s,o,g.a)),b=around(n),z=Math.min(1,W/b[2],H/b[3]),x=clamp(b[0]+b[2]/2-b[2]*z/2,0,W-b[2]*z),y=clamp(b[1]+b[3]/2-b[3]*z/2,0,H-b[3]*z),to=new Map(l.map((s,k)=>[s,n[k]]));
+    changeMany(l,s=>shifted(to.get(s),z,x-b[0]*z,y-b[1]*z));redraw();redrawTop();return}
+  if(tool===MOVE&&g.again&&g.k<0&&Math.hypot(g.x,g.y)<8){const s=picAt(...g.p);if(s){choose(s.i);redraw();return}}      // pressed again without moving: only the piece under the finger
   if(Math.abs(g.x)>2||Math.abs(g.y)>2||Math.abs(g.z-1)>.005)changeMany(g.l.filter(s=>S.has(s.i)),s=>shifted(s,g.z,g.x,g.y));
   redraw();redrawTop();
 }
 function drawBox(c){
   if(typing?.s)drawObj(c,typing.s);
   if(lasso){const q=boxOf(lasso.a,lasso.b).d;c.save();c.fillStyle='#1457d918';c.fillRect(...q);c.strokeStyle='#1457d9';c.lineWidth=9;c.setLineDash([34,24]);c.strokeRect(...q);c.restore()}
-  if(gmove){c.save();c.translate(gmove.x,gmove.y);c.scale(gmove.z,gmove.z);gmove.l.forEach(s=>ink(c,s));c.restore()}
+  if(gmove){c.save();if(gmove.a){const m=mid(gmove.b);c.translate(...m);c.rotate(gmove.a*RAD);c.translate(-m[0],-m[1])}c.translate(gmove.x,gmove.y);c.scale(gmove.z,gmove.z);gmove.l.forEach(s=>ink(c,s));c.restore()}
   const l=gmove?gmove.l:members().filter(s=>s.p===pg());if(!l.length)return;
   const b=around(l),g=gmove||{z:1,x:0,y:0},f=gframe([b[0]*g.z+g.x,b[1]*g.z+g.y,b[2]*g.z,b[3]*g.z]);
-  c.save();c.strokeStyle='#1457d9';c.lineWidth=9;c.setLineDash([34,24]);c.strokeRect(...f);c.setLineDash([]);c.fillStyle='#fff';c.lineWidth=12;for(const [p,q] of COR){c.beginPath();c.arc(f[0]+p*f[2],f[1]+q*f[3],40,0,7);c.fill();c.stroke()}c.restore();
+  c.save();if(g.a){const m=mid(g.b);c.translate(...m);c.rotate(g.a*RAD);c.translate(-m[0],-m[1])}
+  const [h,dn]=gmove?.k===4?[[f[0]+f[2]/2,gmove.flip?f[1]+f[3]+210:f[1]-210],gmove.flip]:gspin(f);
+  c.strokeStyle='#1457d9';c.lineWidth=9;c.setLineDash([34,24]);c.strokeRect(...f);c.setLineDash([]);c.beginPath();c.moveTo(f[0]+f[2]/2,dn?f[1]+f[3]:f[1]);c.lineTo(...h);c.stroke();c.fillStyle='#ff5a3c';c.strokeStyle='#fff';c.lineWidth=12;c.beginPath();c.arc(...h,58,0,7);c.fill();c.stroke();c.beginPath();c.arc(...h,27,-.6,4.2);c.stroke();c.strokeStyle='#1457d9';c.setLineDash([]);c.fillStyle='#fff';c.lineWidth=12;for(const [p,q] of COR){c.beginPath();c.arc(f[0]+p*f[2],f[1]+q*f[3],40,0,7);c.fill();c.stroke()}c.restore();
 }
 $('mq').onclick=()=>{if(tool===LASSO)pick(lastInk);else{pick(LASSO);if(!onPage().length)tip('الصفحة فاضية. مفيش حاجة تختارها.');else tip('اسحب مربع حوالين الحاجات اللي عايز تختارها.')}};
 
@@ -936,7 +1128,7 @@ addEventListener('keydown',e=>{
   if(e.key==='Delete'||e.key==='Backspace'){e.preventDefault();wipePicked()}
   else if(c&&e.code==='KeyC'&&!String(getSelection())){e.preventDefault();$('copp').click()}
   else if(c&&e.code==='KeyX'){e.preventDefault();$('cutp').click()}
-  else if(e.key==='Enter'&&s?.t===4){e.preventDefault();openText(null,s)}
+  else if(e.key==='Enter'&&!free&&s?.t===4){e.preventDefault();openText(null,s)}
   else if(mv&&!c){e.preventDefault();const n=e.shiftKey?100:25;
     if(s)change(s,{d:inside([s.d[0]+mv[0]*n,s.d[1]+mv[1]*n,s.d[2],s.d[3]],s.r).map(Math.round)});
     else{const l=members(),b=around(l);changeMany(l,q=>shifted(q,1,clamp(mv[0]*n,-b[0],Math.max(-b[0],W-b[0]-b[2])),clamp(mv[1]*n,-b[1],Math.max(-b[1],H-b[1]-b[3]))))}}
@@ -1165,7 +1357,7 @@ async function openBoard(b,quiet){
   if(b===B)return;
   if(B){keep();if(dirty.size||gDirty)await Promise.race([flush(),new Promise(r=>setTimeout(r,2500))])}
   if(filesFor){await Promise.race([saveFiles(),wait(2500)])}clearTimeout(fsT);fsSoon=Infinity;filesFor=null;sig='';closeAll();say('');
-  B=b;S=new Map();dead=new Set();dirty=new Set();gDirty=false;hash=0;order=0;G=newG();undoS=[];redoS=[];outQ=[];delQ=[];lives.clear();spots.clear();parts.clear();lists.clear();mine=null;pid=null;diffAt=0;imgs.clear();alias.clear();drag=null;if(typing)closeText(false);choose(null);
+  B=b;S=new Map();dead=new Set();dirty=new Set();gDirty=false;hash=0;order=0;G=newG();undoS=[];redoS=[];outQ=[];delQ=[];lives.clear();spots.clear();parts.clear();lists.clear();mine=null;pid=null;diffAt=0;imgs.clear();alias.clear();drag=null;if(typing)closeText(false);free=null;choose(null);
   try{const z=JSON.parse(localStorage.getItem(lkey(b)));if(z){z.s.forEach(put);dead=new Set(z.x);G=normG(z.g);dirty=new Set(z.q);gDirty=!!z.gq}}catch{}
   const st=lessons.find(l=>l.id===b)?.state;if(st)gotG(st);
   pref('-last-'+uid,b);fl.key='';title();redraw();redrawTop();present({b,h:hash,g:G,r:role});share();
