@@ -940,6 +940,15 @@ $('keepl').onclick=async()=>{
 };
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&B)saveFiles()});
 
+/* ---------- updates ---------- */
+const MYV=new URL(document.currentScript?.src||location.href).searchParams.get('v');let newAt=0;
+async function checkNew(){
+  if(!MYV||document.hidden||Date.now()-newAt<240000)return;newAt=Date.now();
+  try{const v=(await(await fetch('version.txt?t='+Date.now(),{cache:'no-store'})).text()).trim();if(/^[0-9a-f]{14}$/.test(v)&&v!==MYV)$('upd').hidden=false}catch{}
+}
+$('upd').onclick=async()=>{keep();$('upd').disabled=true;await Promise.race([Promise.all([flush(),saveFiles()]),wait(4000)]);location.reload()};
+setInterval(checkNew,300000);document.addEventListener('visibilitychange',checkNew);setTimeout(checkNew,4000);
+
 /* ---------- start ---------- */
 layout();tray(hideT);fit();ui();
 $('float').hidden=!(dpip||document.pictureInPictureEnabled)||/Android|iPhone|iPad/.test(navigator.userAgent);

@@ -90,6 +90,7 @@ body:fullscreen header,body:fullscreen #tray,body:fullscreen #note,body:fullscre
     <button data-v="snap" id="rsnap">لقطة</button>
     <span id="rt"></span>
   </div>
+  <button id="upd" hidden>فيه تحديث، دوس هنا</button>
   <button id="snap" class="lap" hidden>لقطة للسبورة</button>
   <button id="float" class="lap" aria-pressed="false">عوّم السبورة</button>
   <button id="keepl" class="lap hb">احفظ الدرس</button>
@@ -138,7 +139,7 @@ main>*{min-height:0}
 #add,#add2{flex:none;color:var(--on)!important;font-weight:500}
 #zoom{margin-inline-start:auto;display:flex;flex:none}
 #snap,#rsnap{background:#ffd21f;color:#1c1700!important;font-weight:500;flex:none}
-#snap{font-size:14px}body:has(main.solo) #snap{display:none}
+#snap{font-size:14px}#upd{font-size:14px;background:#fff;color:#1b0a05;font-weight:700}body:has(main.solo) #snap{display:none}
 #crop{position:absolute;inset:0;top:44px;z-index:4;cursor:crosshair;touch-action:none;background:rgb(6 22 26/.35);overflow:hidden}
 #crop span{position:absolute;top:12px;left:50%;transform:translateX(-50%);background:#ffd21f;color:#1c1700;font-size:15px;padding:8px 14px;border-radius:8px;width:max-content;max-width:calc(100% - 24px);text-align:center;pointer-events:none}
 #cbox{position:absolute;border:3px solid var(--acc);background:rgb(255 255 255/.18);pointer-events:none}
@@ -281,10 +282,10 @@ body:not(.tab):fullscreen #mv,body:not(.tab):fullscreen #pbar{display:none}
   </div>
 </footer>
 
-<script src="vendor/supabase.js"></script>
-<script src="config.js"></script>
-<script src="live.js"></script>
-<script src="icons.js"></script>
-<script src="app.js"></script>
+<script src="vendor/supabase.js?v=81c122f33be1f7"></script>
+<script src="config.js?v=81c122f33be1f7"></script>
+<script src="live.js?v=81c122f33be1f7"></script>
+<script src="icons.js?v=81c122f33be1f7"></script>
+<script src="app.js?v=81c122f33be1f7"></script>
 </body>
 </html>
