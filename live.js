@@ -3,7 +3,7 @@
 function makeRoom(sb, uid, board) {
   const me = Math.random().toString(36).slice(2, 12).padEnd(10, '0');
   const peers = new Map([[me, {presence: {}, at: 0}]]), hears = {}, watch = [], conn = [];
-  const ANY = new Set(['open', 'hi', 'vid', 'lessons']);      // these matter whichever lesson is open
+  const ANY = new Set(['open', 'hi', 'vid', 'lessons', 'clip']);      // these matter whichever lesson is open
   let mine = {}, up = false, pT = 0, frame = 0;
   const view = (id, v) => ({peer: id, sameTab: id === me, presence: v.presence});
   const tell = () => {

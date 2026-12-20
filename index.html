@@ -140,7 +140,9 @@ main>*{min-height:0}
 #crop{position:absolute;inset:0;top:44px;z-index:4;cursor:crosshair;touch-action:none;background:rgb(6 22 26/.35);overflow:hidden}
 #crop span{position:absolute;top:12px;left:50%;transform:translateX(-50%);background:#ffd21f;color:#1c1700;font-size:15px;padding:8px 14px;border-radius:8px;width:max-content;max-width:calc(100% - 24px);text-align:center;pointer-events:none}
 #cbox{position:absolute;border:3px solid var(--acc);background:rgb(255 255 255/.18);pointer-events:none}
-#delp{position:absolute;top:10px;left:10px;z-index:2;background:#b3260c;color:#fff;font-size:14px;cursor:pointer}
+#pbar{position:absolute;top:10px;left:10px;z-index:2;display:flex;gap:6px;cursor:default}
+#pbar button{background:var(--wall);color:#fff;font-size:14px;box-shadow:0 2px 8px rgb(0 0 0/.3)}#pbar #delp{background:#b3260c}
+#pst{background:var(--acc);color:#1b0a05;font-weight:500}
 #vbox{position:relative}
 .shut{min-height:100%;display:grid;place-content:center;justify-items:center;gap:12px;padding:24px;text-align:center}
 .shut b{font-size:20px;overflow-wrap:anywhere}.shut p{margin:0;color:var(--soft);font-size:15px;max-width:380px}
@@ -187,7 +189,7 @@ main>*{min-height:0}
   </section>
   <div id="split" role="separator" tabindex="0" aria-label="حجم الفيديو والسبورة" aria-orientation="vertical"></div>
   <section id="stage" aria-label="السبورة">
-    <div id="board"><canvas id="base"></canvas><canvas id="top"></canvas><button id="delp" hidden>امسح الصورة</button><div id="hint">اكتب هنا بالقلم أو الصباع أو الماوس</div></div>
+    <div id="board"><canvas id="base"></canvas><canvas id="top"></canvas><div id="pbar" hidden role="group" aria-label="الصورة المختارة"><button id="copp">نسخ</button><button id="cutp">قص</button><button id="delp">امسح الصورة</button></div><div id="hint">اكتب هنا بالقلم أو الصباع أو الماوس</div></div>
   </section>
 </main>
 
@@ -238,6 +240,7 @@ main>*{min-height:0}
   <div class="g">
     <button id="bg" title="شكل الورقة">سادة</button>
     <button id="pic">حط صورة</button>
+    <button id="pst" hidden>لصق</button>
     <button id="save" hidden aria-expanded="false">نزّل نسخة</button>
     <button id="wipe" aria-expanded="false">امسح</button>
   </div>

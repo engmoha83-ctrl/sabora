@@ -122,7 +122,7 @@ function run(op){
 const did=op=>{undoS.push(op);if(undoS.length>200)undoS.shift();redoS=[];ui()};
 $('undo').onclick=()=>{const o=undoS.pop();if(o)redoS.push(run(o));ui()};
 $('redo').onclick=()=>{const o=redoS.pop();if(o)undoS.push(run(o));ui()};
-function setG(p){G={...G,...p,t:G.t+1};gDirty=true;room?.emit('page',G);present({g:G});persist();redraw();redrawTop()}
+function setG(p){const was=G.cur;G={...G,...p,t:G.t+1};if(G.cur!==was)choose(null);gDirty=true;room?.emit('page',G);present({g:G});persist();redraw();redrawTop()}
 
 /* ---------- tools ---------- */
 const marker=c=>`<svg viewBox="0 0 34 56"><path d="M14 3h6l2 9H12z" fill="${c}"/><path d="M9 12h16v8H9z" fill="#9aa5a8"/><path d="M7 20h20v36H7z" fill="#f7f9f9"/><path d="M21 20h6v36h-6z" fill="#cfd6d8"/><path d="M7 27h20v7H7z" fill="${c}"/></svg>`;
@@ -287,7 +287,7 @@ function gotHave(m){
 let others=[];
 function gotG(g){
   if(g&&Number.isFinite(g.t)&&(g.t>G.t||(g.t===G.t&&JSON.stringify(g)>JSON.stringify(G)))){
-    const cnt=int(g.cnt,1,60);G={cur:int(g.cur,0,cnt-1),cnt,bg:int(g.bg,0,2),t:g.t};present({g:G});persist();redraw()}
+    const cnt=int(g.cnt,1,60);if(int(g.cur,0,cnt-1)!==G.cur)choose(null);G={cur:int(g.cur,0,cnt-1),cnt,bg:int(g.bg,0,2),t:g.t};present({g:G});persist();redraw()}
 }
 const VER=3;let oldSaid=false;
 function gotPeers(all){
@@ -522,7 +522,7 @@ async function sendFiles(){
   upBusy=false;
 }
 // the free rectangle on this page that shows a picture of this shape largest (right and top first), on a 100-unit grid
-function findSpot(ratio){
+function findSpot(ratio,capW=2500,capH=1650){
   const C=100,nx=W/C,ny=H/C,full=Array.from({length:ny},()=>new Uint8Array(nx)),M=50,
     fill_=(x,y,r,t)=>{for(let b=Math.max(0,Math.floor((y-M)/C));b<Math.min(ny,Math.ceil((t+M)/C));b++)for(let a=Math.max(0,Math.floor((x-M)/C));a<Math.min(nx,Math.ceil((r+M)/C));a++)full[b][a]=1};
   for(const s of onPage()){if(s.t===2){fill_(s.d[0],s.d[1],s.d[0]+s.d[2],s.d[1]+s.d[3]);continue}
@@ -531,11 +531,11 @@ function findSpot(ratio){
   for(let b=0;b<ny;b++){
     for(let a=0;a<nx;a++)up[a]=full[b][a]?0:up[a]+1;
     for(let a=0;a<nx;a++){let h=ny;for(let z=a;z<nx&&up[z];z++){h=Math.min(h,up[z]);
-      const rw=(z-a+1)*C-2*M,rh=h*C-2*M,w=Math.min(2500,rw,Math.min(1650,rh)*ratio);if(w<=0)continue;
+      const rw=(z-a+1)*C-2*M,rh=h*C-2*M,w=Math.min(capW,rw,Math.min(capH,rh)*ratio);if(w<=0)continue;
       const x=(z+1)*C-M-w,y=(b+1-h)*C+M,v=Math.round(w/40)*1e6-y*10+x/10;if(!best||v>best.v)best={v,w,x,y}}}
   }
   if(!best)return null;const w=best.w,h=w/ratio;
-  return Math.max(w,h)>=1000&&Math.min(w,h)>=Math.min(450,1000*Math.min(ratio,1/ratio))?[best.x,best.y,w,h]:null;
+  return Math.max(w,h)>=Math.min(1000,.6*Math.max(capW,capW/ratio))&&Math.min(w,h)>=Math.min(450,1000*Math.min(ratio,1/ratio),.6*Math.min(capW,capW/ratio))?[best.x,best.y,w,h]:null;
 }
 async function putPic(cv){
   const k=Math.min(1,1900/Math.max(cv.width,cv.height));
@@ -556,17 +556,21 @@ async function pasteFile(f){
   try{const m=await decode(f),c=document.createElement('canvas');c.width=m.width;c.height=m.height;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(m,0,0);await putPic(c)}catch{note('ما قدرتش أفتح الصورة دي. جرّب واحدة تانية.')}
 }
 $('pic').onclick=()=>$('picf').click();$('picf').onchange=e=>{pasteFile(e.target.files[0]);e.target.value=''};
-addEventListener('paste',e=>{const f=[...(e.clipboardData?.files||[])].find(f=>/^image\//.test(f.type));if(f&&B){e.preventDefault();pasteFile(f)}});
+addEventListener('paste',e=>{
+  if(!B||/INPUT/.test(e.target.tagName))return;const f=[...(e.clipboardData?.files||[])].find(f=>/^image\//.test(f.type));
+  if(clip&&(!f||!clip.away)){e.preventDefault();pastePic()}else if(f){e.preventDefault();pasteFile(f)}
+});
 
 /* moving and sizing */
 const COR=[[0,0],[1,0],[0,1],[1,1]];
 const picAt=(x,y)=>onPage().filter(s=>s.t===2).reverse().find(s=>x>=s.d[0]&&x<=s.d[0]+s.d[2]&&y>=s.d[1]&&y<=s.d[1]+s.d[3]);
-function choose(i){sel=i;$('delp').hidden=!i;redrawTop()}
+function choose(i){sel=i;$('pbar').hidden=!i;redrawTop()}
 function grabPic(e){
   const [x,y]=at(e),cur=S.get(sel),reach=Math.max(110,26/box.width*W);
   if(cur){const k=COR.findIndex(([a,b])=>Math.hypot(x-cur.d[0]-a*cur.d[2],y-cur.d[1]-b*cur.d[3])<reach);if(k>=0){drag={s:cur,x,y,k,d:[...cur.d]};redraw();return}}
-  const s=picAt(x,y);choose(s?.i||null);if(s){drag={s,x,y,k:-1,d:[...s.d]};redraw()}
-  else if(!onPage().some(q=>q.t===2))tip('مفيش صور في الصفحة دي. خد لقطة الأول.');
+  const s=picAt(x,y);choose(s?.i||null);if(s){missed=0;drag={s,x,y,k:-1,d:[...s.d]};redraw()}
+  else if(!onPage().some(q=>q.t===2))tip('مفيش صور في الصفحة دي. لو عايز تكتب، اختار لون من تحت.');
+  else if(++missed>1){missed=0;tip('أداة «حرّك الصور» هي المختارة. اختار لون من تحت عشان تكتب.')}
 }
 function movePic(e){
   if(!drag)return;const [x,y]=at(e),[a,b,w,h]=drag.s.d;
@@ -586,9 +590,36 @@ function drawSel(c){
   c.strokeStyle='#ff5a3c';c.lineWidth=12;c.strokeRect(...d);c.fillStyle='#fff';
   for(const [a,b] of COR){c.beginPath();c.arc(d[0]+a*d[2],d[1]+b*d[3],42,0,7);c.fill();c.stroke()}
 }
-for(const t of['pointerdown','pointermove','pointerup'])$('delp').addEventListener(t,e=>e.stopPropagation());   // the board under it must not take the press
+for(const t of['pointerdown','pointermove','pointerup'])$('pbar').addEventListener(t,e=>e.stopPropagation());   // the board under it must not take the press
 $('delp').onclick=()=>{if(S.has(sel))did({add:delMany([sel])});choose(null)};
-addEventListener('keydown',e=>{if((e.key==='Delete'||e.key==='Backspace')&&sel&&!/INPUT/.test(e.target.tagName))$('delp').click()});
+addEventListener('keydown',e=>{
+  if(!sel||/INPUT/.test(e.target.tagName))return;const c=e.ctrlKey||e.metaKey;
+  if(e.key==='Delete'||e.key==='Backspace')$('delp').click();
+  else if(c&&e.code==='KeyC'&&!String(getSelection())){e.preventDefault();$('copp').click()}
+  else if(c&&e.code==='KeyX'){e.preventDefault();$('cutp').click()}
+});
+/* copy, cut and paste a picture: on any page, in any lesson, from either device */
+let clip=null;
+const setClip=c=>{clip=c&&isFile(c.u)&&/^[0-9a-f-]{36}$/.test(c.b)?{u:c.u,b:c.b,w:clamp(+c.w||1000,200,W),h:clamp(+c.h||1000,100,H),away:false}:null;$('pst').hidden=!clip};
+const copyPic=()=>{const s=S.get(sel);if(!s)return false;const c={u:s.u,b:B,w:s.d[2],h:s.d[3]};setClip(c);room?.emit('clip',c);return true};
+addEventListener('blur',()=>{if(clip)clip.away=true});          // something newer may have been copied in another program
+$('copp').onclick=()=>{if(copyPic())tip('الصورة اتنسخت. روح للصفحة اللي عايزها ودوس «لصق».')};
+$('cutp').onclick=()=>{if(copyPic()){did({add:delMany([sel])});choose(null);tip('الصورة اتقصّت. روح للصفحة اللي عايزها ودوس «لصق».')}};
+let pasting=false;
+async function pastePic(){
+  if(!clip||!B||pasting)return;pasting=true;const c=clip,b=B;let u=c.u;
+  try{
+    if(c.b!==b){                                                // another lesson gets its own copy of the file
+      const path=uid+'/'+c.b+'/'+c.u;let blob=null;try{blob=await(await(await caches.open(IMGC)).match(location.origin+'/sabora-img/'+path))?.blob()}catch{}
+      if(!blob)blob=(await sb.storage.from('sabora').download(path)).data;if(!blob)throw 0;if(b!==B)return;
+      u=rid()+rid();const pic=await decode(blob);await(await caches.open(IMGC)).put(ckey(u),new Response(blob,{headers:{'content-type':blob.type}}));
+      imgs.set(u,{pic,ready:Promise.resolve()});upQ.push(upath(u));upSave();sendFiles();
+    }
+    const d=findSpot(c.w/c.h,c.w,c.h)||[(W-c.w)/2,(H-c.h)/2,c.w,c.h],s={i:rid(),p:G.cur,t:2,c:0,w:0,o:++order,u,d:d.map(Math.round)};
+    addMany([s]);did({del:[s.i]});pick(TOOLS.findIndex(q=>q[1]===4));choose(s.i);tip('الصورة اتلصقت. اسحبها للمكان اللي عايزه.');
+  }catch{tip('ما قدرتش ألصق الصورة. انسخها تاني وجرّب.')}finally{pasting=false}
+}
+$('pst').onclick=pastePic;
 let tipT;const tip=t=>{note(t);clearTimeout(tipT);tipT=setTimeout(()=>{if($('note').textContent===t)note('')},5000)};
 
 /* ---------- snapshot of the open file ---------- */
@@ -862,7 +893,7 @@ async function enter(session){
   if(uid)return;uid=session.user.id;gate(false);$('who').textContent='داخل بحساب '+(session.user.email||'');
   const r=makeRoom(sb,uid,()=>B);
   const hear=(t,f)=>r.on(t,f);
-  hear('ink',gotInk);hear('del',m=>gotDel(m.data?.a));hear('have',gotHave);hear('vid',m=>remote(m.data?.a));hear('page',m=>gotG(m.data));hear('say',m=>{if(m.data?.k==='snap')tip('المواقع ويوتيوب لازم أول لقطة ليهم تتاخد من اللابتوب. بعدها هتشتغل من هنا.')});hear('scrap',m=>{if(isId(m.data?.i)){lives.delete(m.data.i);redrawTop()}});hear('live',m=>{gotLive(m.data);redrawTop()});
+  hear('ink',gotInk);hear('del',m=>gotDel(m.data?.a));hear('have',gotHave);hear('vid',m=>remote(m.data?.a));hear('page',m=>gotG(m.data));hear('say',m=>{if(m.data?.k==='snap')tip('المواقع ويوتيوب لازم أول لقطة ليهم تتاخد من اللابتوب. بعدها هتشتغل من هنا.')});hear('clip',m=>setClip(m.data||{}));hear('scrap',m=>{if(isId(m.data?.i)){lives.delete(m.data.i);redrawTop()}});hear('live',m=>{gotLive(m.data);redrawTop()});
   hear('open',m=>{if(isUuid(m.data?.b)&&m.data.b!==B)(async()=>{if(!lessons.some(l=>l.id===m.data.b))await fetchLessons().catch(()=>{});if(lessons.some(l=>l.id===m.data.b))openBoard(m.data.b,true)})()});
   hear('lessons',()=>fetchLessons().then(()=>{if(!$('panel').hidden)drawLessons();if(B&&!lessons.some(l=>l.id===B)){B=null;const n=room.peers().map(p=>p.presence.b).find(b=>lessons.some(l=>l.id===b))||lessons[0]?.id;if(n)openBoard(n,true)}}).catch(()=>{}));
   room=r;present({r:role,ver:VER});beHidden();
