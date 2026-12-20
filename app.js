@@ -47,7 +47,7 @@ async function pull(b){
   redraw();changed();
 }
 
-let sel=null,drag=null,typing=null,grp=null,lasso=null,gmove=null,free=null;   // the picture being moved (see pictures below)
+let sel=null,drag=null,typing=null,grp=null,lasso=null,gmove=null,free=null,cut=null,rubPart=false;   // the picture being moved (see pictures below)
 /* ---------- drawing ---------- */
 const board=$('board'),base=$('base').getContext('2d'),top=$('top').getContext('2d');
 let sc=1;
@@ -79,15 +79,16 @@ function paper(c){
   c.stroke();
 }
 const pg=()=>G.l[G.cur];
-const byOrder=(a,b)=>a.o-b.o||(b.g==='f-fill')-(a.g==='f-fill')||(a.z||0)-(b.z||0)||(a.i<b.i?-1:1);   // colours lie under the lines that close them, the newest on top
-const onPage=(p=pg())=>[...S.values()].filter(s=>s.p===p&&s!==drag?.s&&s!==typing?.old&&!gmove?.ids.has(s.i)).sort(byOrder);
-function paint(c,p){paper(c);onPage(p).forEach(s=>ink(c,s))}
+const isFill=s=>s?.g==='f-fill'||s?.g==='f-brush';
+const byOrder=(a,b)=>a.o-b.o||isFill(b)-isFill(a)||(a.z||0)-(b.z||0)||(a.i<b.i?-1:1);   // colours lie under the lines that close them, the newest on top
+const onPage=(p=pg())=>[...S.values()].filter(s=>s.p===p&&s!==drag?.s&&s!==typing?.old&&!gmove?.ids.has(s.i)&&!cut?.m.has(s.i)).sort(byOrder);
+function paint(c,p){paper(c);onPage(p).forEach(s=>ink(c,s));if(p===undefined||p===pg())cutInk(c)}
 let qBase=0,qTop=0;
 const redraw=()=>{floatDraw(true);if(!qBase)qBase=requestAnimationFrame(()=>{qBase=0;if(sel&&!S.has(sel)&&!drag){const n=now_(sel);choose(S.has(n)?n:null)}if(grp&&!gmove&&[...grp].some(i=>!S.has(i)))chooseMany([...grp].map(now_).filter(i=>S.has(i)));base.setTransform(sc,0,0,sc,0,0);paint(base);ui()})};
 let mine=null,laser=null;const lives=new Map(),spots=new Map();
 const redrawTop=()=>{floatDraw();if(!qTop)qTop=requestAnimationFrame(()=>{
   qTop=0;top.setTransform(1,0,0,1,0,0);top.clearRect(0,0,top.canvas.width,top.canvas.height);top.setTransform(sc,0,0,sc,0,0);
-  for(const v of lives.values())if(v.s.p===pg())ink(top,v.s);
+  for(const v of lives.values())if(v.s.p===pg())v.s.t>1?overBrush(top,v.s):ink(top,v.s);
   if(mine)ink(top,mine);
   drawSel(top);
   for(const q of [laser,...spots.values()])if(q){top.fillStyle='#ff2a1a44';top.beginPath();top.arc(q[0],q[1],70,0,7);top.fill();top.fillStyle='#ff2a1a';top.beginPath();top.arc(q[0],q[1],28,0,7);top.fill()}
@@ -99,7 +100,7 @@ function floatDraw(now){
   fl.at=Date.now();const key=hash+'|'+S.size+'|'+pg()+'|'+G.bg,c=fl.c,b=fl.b;
   if(key!==fl.key){fl.key=key;b.setTransform(.5,0,0,.5,0,0);paint(b)}
   c.setTransform(1,0,0,1,0,0);c.drawImage(b.canvas,0,0);c.setTransform(.5,0,0,.5,0,0);
-  for(const v of lives.values())if(v.s.p===pg())ink(c,v.s);
+  for(const v of lives.values())if(v.s.p===pg())v.s.t>1?overBrush(c,v.s):ink(c,v.s);
   if(mine)ink(c,mine);
   for(const q of [laser,...spots.values()])if(q){c.fillStyle='#ff2a1a44';c.beginPath();c.arc(q[0],q[1],70,0,7);c.fill();c.fillStyle='#ff2a1a';c.beginPath();c.arc(q[0],q[1],28,0,7);c.fill()}
   if(!document.hidden&&!others.some(pen)){c.fillStyle='#ffd21f';c.fillRect(0,H-330,W,330);c.fillStyle='#1c1700';c.font='700 150px Alexandria,Tahoma,sans-serif';c.textAlign='center';c.textBaseline='middle';c.direction='rtl';c.fillText('التابلت مش متوصل',W/2,H-165)}
@@ -110,7 +111,7 @@ function fit(){
   board.style.width=w+'px';board.style.height=h+'px';
   for(const c of [base.canvas,top.canvas]){c.width=Math.round(w*dp);c.height=Math.round(h*dp)}
   sc=base.canvas.width/W;
-  base.setTransform(sc,0,0,sc,0,0);paint(base);redrawTop();
+  base.setTransform(sc,0,0,sc,0,0);paint(base);redrawTop();ui();
 }
 const roStage=new ResizeObserver(fit);roStage.observe($('stage'));
 
@@ -136,20 +137,20 @@ function run(op){
 const did=op=>{undoS.push(op);if(undoS.length>200)undoS.shift();redoS=[];ui()};
 $('undo').onclick=()=>{if(free){freeBack();return}const o=undoS.pop();if(o)redoS.push(run(o));ui()};
 $('redo').onclick=()=>{const o=redoS.pop();if(o)undoS.push(run(o));ui()};
-function setG(p){const was=pg();G={...G,...p,t:G.t+1};if(pg()!==was){if(free)freeEnd(false);choose(null)}gDirty=true;room?.emit('page',G);present({g:G});persist();redraw();redrawTop()}
+function setG(p){const was=pg();G={...G,...p,t:G.t+1};if(pg()!==was){if(free)freeEnd(false);area=painting=null;choose(null)}gDirty=true;room?.emit('page',G);present({g:G});persist();redraw();redrawTop()}
 
 /* ---------- tools ---------- */
 const marker=c=>`<svg viewBox="0 0 34 56"><path d="M14 3h6l2 9H12z" fill="${c}"/><path d="M9 12h16v8H9z" fill="#9aa5a8"/><path d="M7 20h20v36H7z" fill="#f7f9f9"/><path d="M21 20h6v36h-6z" fill="#cfd6d8"/><path d="M7 27h20v7H7z" fill="${c}"/></svg>`;
 const TOOLS=[['أسود',0,0],['أزرق',0,1],['أحمر',0,2],['أخضر',0,3],['بنفسجي',0,4],['هايلايتر',1,5],['ممحاة',2,0],['مؤشر',3,0],['حرّك الصور والأشكال',4,0],['شكل',5,0],['نص',6,0],['تحديد',7,0],['تلوين',8,0]];
 let tool=0,wid=1,lastInk=0;
-const pick=k=>{if(typing)closeText(true);if(free)freeEnd(false);tool=k;autoMove=false;if(TOOLS[k][1]!==4)choose(null);if(TOOLS[k][1]<2)lastInk=k;ui()};
+const pick=k=>{if(typing)closeText(true);if(free)freeEnd(false);if(k!==POT)area=painting=null;tool=k;autoMove=false;if(TOOLS[k][1]!==4)choose(null);if(TOOLS[k][1]<2)lastInk=k;ui()};
 $('pens').innerHTML=TOOLS.slice(0,8).map(([n,t,c],k)=>`<button data-k="${k}" title="${n}" aria-label="${n}">${
   t===0?marker(COL[c]):
   t===1?`<svg viewBox="0 0 34 56"><path d="M11 2 23 6v8H11z" fill="#ffd21f"/><path d="M7 14h20v7H7z" fill="#3c4a4d"/><path d="M4 21h26v35H4z" fill="#ffd21f"/><path d="M22 21h8v35h-8z" fill="#e0b000"/></svg>`:
   t===2?`<svg viewBox="0 0 34 56"><path d="M3 6h28v14H3z" fill="#4a5a5e"/><path d="M3 20h28v36H3z" fill="#2f7fb8"/><path d="M24 20h7v36h-7z" fill="#22628f"/></svg>`:
   `<svg viewBox="0 0 34 56"><circle cx="17" cy="9" r="8" fill="#ff2a1a55"/><circle cx="17" cy="9" r="4" fill="#ff2a1a"/><path d="M12 18h10v38H12z" fill="#2c383b"/><path d="M14 28h6v7h-6z" fill="#ff5a3c"/></svg>`}</button>`).join('');
 $('wid').innerHTML=[['رفيع',6],['وسط',11],['تخين',18]].map(([n,z],k)=>`<button data-k="${k}" title="${n}" aria-label="خط ${n}"><i style="width:${z}px;height:${z}px"></i></button>`).join('');
-$('pens').onclick=e=>{const b=e.target.closest('button');if(b)pick(+b.dataset.k)};
+$('pens').onclick=e=>{const b=e.target.closest('button');if(!b)return;const k=+b.dataset.k,open=$('rbm').hidden;pick(k);if(k===6){pops(open?'rbm':'');const t=$('tray').getBoundingClientRect(),q=b.getBoundingClientRect();if(open&&t.width>400)$('rbm').style.left=clamp(q.left+q.width/2-t.left-$('rbm').offsetWidth/2,8,t.width-$('rbm').offsetWidth-8)+'px'}else pops()};
 $('wid').onclick=e=>{const b=e.target.closest('button');if(b){wid=+b.dataset.k;const s=S.get(sel);if(s?.t===3&&s.w!==wid)change(s,{w:wid});ui()}};
 $('prev').onclick=()=>G.cur&&setG({cur:G.cur-1});
 $('next').onclick=()=>G.cur<G.l.length-1&&setG({cur:G.cur+1});
@@ -169,7 +170,7 @@ function ui(){
   document.querySelectorAll('#pens button').forEach((b,k)=>b.setAttribute('aria-pressed',k===tool));
   $('mv').setAttribute('aria-pressed',tool===MOVE);$('shb').setAttribute('aria-pressed',tool===SHAPE);$('txb').setAttribute('aria-pressed',tool===TEXT);$('mq').setAttribute('aria-pressed',tool===LASSO);
   document.querySelectorAll('#wid button').forEach((b,k)=>b.setAttribute('aria-pressed',k===wid));
-  $('undo').disabled=!undoS.length&&!free;$('pot').setAttribute('aria-pressed',tool===POT);$('potc').hidden=tool!==POT;[...$('potc').children].forEach((b,k)=>b.setAttribute('aria-pressed',k===potCol));freeBar();$('redo').disabled=!redoS.length;
+  $('undo').disabled=!undoS.length&&!free;$('pot').setAttribute('aria-pressed',tool===POT);potBar();freeBar();$('redo').disabled=!redoS.length;
   $('prev').disabled=!G.cur;$('pg').textContent=`${G.cur+1} من ${G.l.length}`;$('next').disabled=G.cur>=G.l.length-1;$('bg').textContent=PAPER[G.bg];
   let any=!!mine||lives.size;if(!any)for(const s of S.values())if(s.p===pg()){any=true;break}
   $('hint').hidden=!!any||!!free;
@@ -181,7 +182,7 @@ const PALM=2500;   // for this long after the pen, a touch is taken for the rest
 const at=e=>[Math.round(clamp((e.clientX-box.left)/box.width*W,0,W)),Math.round(clamp((e.clientY-box.top)/box.height*H,0,H)),e.pointerType==='pen'?Math.round(clamp(e.pressure,.02,1)*100):50];
 function addPt(e){const p=at(e),d=mine.d,n=d.length;if(n&&Math.hypot(p[0]-d[n-3],p[1]-d[n-2])<5)return;if(n<18000)d.push(...p)}
 let rubAt=null,kind_='',missed=0,downAt=0;
-const scrap=()=>{if(mine)room?.emit('scrap',{i:mine.i});mine=null;laser=null;drag=null;making=null;lasso=null;gmove=null;if(free)free.cur=null;pid=null;redraw();redrawTop()};
+const scrap=()=>{if(mine)room?.emit('scrap',{i:mine.i});mine=null;laser=null;drag=null;making=null;lasso=null;gmove=null;cut=null;if(free)free.cur=null;if(painting){room?.emit('scrap',{i:painting.i});painting=null}pid=null;redraw();redrawTop()};
 function rub(e){  // fills in between two quick moves so nothing is skipped
   const q=at(e),a=rubAt||q,n=Math.ceil(Math.hypot(q[0]-a[0],q[1]-a[1])/40)||1;rubAt=q;
   for(let k=1;k<=n;k++)rubOne(a[0]+(q[0]-a[0])*k/n,a[1]+(q[1]-a[1])*k/n);
@@ -208,19 +209,19 @@ board.addEventListener('pointerdown',e=>{
   kind_=e.pointerType;movedAt=Date.now();downAt=e.timeStamp;
   e.preventDefault();pid=e.pointerId;try{board.setPointerCapture(pid)}catch{}
   box=board.getBoundingClientRect();
-  if(TOOLS[tool][1]===2&&!(e.buttons&32)&&!onPage().some(s=>s.t<2))pick(lastInk);   // nothing to erase: write
+  if(TOOLS[tool][1]===2&&!(e.buttons&32)&&!onPage().some(s=>s.t<2||(rubPart&&isFill(s))))pick(lastInk);   // nothing to erase: write
   if(tool===MOVE&&autoMove){const q=at(e);if(gripAt(...q)<0&&!picAt(...q))pick(lastInk)}   // done placing it: write
   if(typing){closeText(true);if(tool!==TEXT){pid=null;return}}
   if(tool===TEXT){const q=at(e);adjusting=gripAt(...q)>=0||picAt(...q)?.t===4}
   if(tool===SHAPE)adjusting=gripAt(...at(e))>=0;                                          // a handle of the shape just drawn: fix it; anywhere else: draw another
   const [,t,c]=TOOLS[tool];mode=(tool===SHAPE||tool===TEXT)&&adjusting?4:(e.buttons&32)?2:t;
   if(mode<2){mine={i:rid(),p:pg(),t:mode,c,w:wid,o:++order,d:[]};addPt(e);sendLive();$('hint').hidden=true}
-  else if(mode===2){rubbed=[];rubAt=null;rub(e)}
+  else if(mode===2){if(rubPart){cut={m:new Map(),path:[],r:CR[wid]};cutStep(e)}else{rubbed=[];rubAt=null;rub(e)}}
   else if(mode===4)grabPic(e);
   else if(mode===5)startShape(e);
   else if(mode===6)textAt=at(e);
   else if(mode===7)startBox(e);
-  else if(mode===8)potAt=at(e);
+  else if(mode===8){if(brushK)brushDown(e);else potAt=at(e);potMin=true;potBar()}
   else{laser=at(e);present({pt:laser})}
   redrawTop();
 });
@@ -229,9 +230,9 @@ board.addEventListener('pointermove',e=>{
   if(e.pointerId!==pid)return;movedAt=Date.now();
   const all=(e.getCoalescedEvents?.()||[]).filter(q=>q.timeStamp>=downAt),ev=all.length?all:[e];
   if(mode<2){ev.forEach(addPt);sendLive()}
-  else if(mode===2)rub(e);
+  else if(mode===2)cut?cutStep(e):rub(e);
   else if(mode===4)gmove?growBox(e):movePic(e);
-  else if(mode===8);
+  else if(mode===8)brushMove(e);
   else if(mode===5)growShape(e);
   else if(mode===6)textAt=at(e);
   else if(mode===7)growBox(e);
@@ -242,10 +243,10 @@ const up=e=>{
   if(e.pointerId!==pid)return;pid=null;
   if(mode<2&&mine){const s=mine;mine=null;
     put(s);sendInk(s);mark([s.i]);base.setTransform(sc,0,0,sc,0,0);ink(base,s);changed();did({del:[s.i]})}
-  else if(mode===2){if(rubbed.length){did({add:rubbed});missed=0}else if(++missed>1){missed=0;note('الممحاة هي المختارة. اختار لون من تحت عشان تكتب.');setTimeout(()=>{if($('note').textContent.startsWith('الممحاة'))note('')},5000)}}
+  else if(mode===2){const part=!!cut;if(part?cutEnd():rubbed.length){if(!part)did({add:rubbed});missed=0}else if(++missed>1){missed=0;note('الممحاة هي المختارة. اختار لون من تحت عشان تكتب.');setTimeout(()=>{if($('note').textContent.startsWith('الممحاة'))note('')},5000)}}
   else if(mode===3){laser=null;present({pt:null})}
   else if(mode===4)gmove?endBox():dropPic();
-  else if(mode===8){if(e.type==='pointerup')paintAt(potAt)}
+  else if(mode===8){if(brushK)brushUp();else if(e.type==='pointerup')paintAt(potAt)}
   else if(mode===5)endShape();
   else if(mode===6){if(e.type==='pointerup')openText(textAt)}
   else if(mode===7)endBox();
@@ -270,6 +271,7 @@ let liveAt=0;
 function sendLive(){const n=mine.d.length/3,s=Math.max(0,n-TAIL),L={i:mine.i,p:mine.p,t:mine.t,c:mine.c,w:mine.w,s,d:mine.d.slice(s*3)};
   if(others.length&&Date.now()-liveAt>60){liveAt=Date.now();room?.emit('live',L)}}
 function gotLive(L){
+  if(L?.g==='f-brush'&&isId(L.i)&&Array.isArray(L.d)&&!S.has(L.i)&&!dead.has(L.i)){const s={...clean(L),d:L.d.map(v=>int(v,-W,W))};if(okPic(s))lives.set(s.i,{s,at:Date.now()});redrawTop();return}
   if(!L||L.t>1||!isId(L.i)||!Array.isArray(L.d)||S.has(L.i)||dead.has(L.i))return;
   const v=lives.get(L.i)||{s:{...clean({...L,o:0}),d:[]}},st=Math.min(int(L.s,0,6000)*3,v.s.d.length);
   L.d.slice(0,TAIL*3).forEach((z,k)=>v.s.d[st+k]=int(z,0,W));v.at=Date.now();lives.set(L.i,v);$('hint').hidden=true;
@@ -292,8 +294,8 @@ function pump(){
 }
 const int=(v,a,b)=>Number.isFinite(v)?clamp(Math.round(v),a,b):a, isId=v=>typeof v==='string'&&/^[a-z0-9]{7}$/.test(v);
 const outs=q=>(Array.isArray(q)?q:[]).slice(0,60).filter(Array.isArray).map(a=>{const p=a.slice(0,2400).map(v=>int(v,0,1e4));p.length-=p.length%2;return p}).filter(p=>p.length>5);
-const clean=o=>({i:o.i,p:int(o.p,0,999),t:int(o.t,0,4),c:int(o.c,0,o.g==='f-fill'?15:5),w:int(o.w,0,2),o:int(o.o,0,1e9),...(o.t===2?{u:o.u}:o.t===3?{g:o.g,f:int(o.f,0,7),...(String(o.g).startsWith('f-')?{q:outs(o.q)}:{}),...(o.g==='f-fill'?{z:int(o.z,0,1e6)}:{})}:o.t===4?{x:words(o.x)}:{}),...(o.t>1&&o.r?{r:int(o.r,0,359)}:{})});
-const okPic=s=>s.t<2||(s.d.length===4&&(s.t===2?isFile(s.u)&&s.d[2]>0&&s.d[3]>0:s.t===4?s.x.trim()&&s.d[2]>0&&s.d[3]>0:okKind(s.g)&&(!s.q||s.q.length>0)&&s.d[2]>=0&&s.d[3]>=0));
+const clean=o=>({i:o.i,p:int(o.p,0,999),t:int(o.t,0,4),c:int(o.c,0,isFill(o)?15:5),w:int(o.w,0,2),o:int(o.o,0,1e9),...(o.t===2?{u:o.u}:o.t===3?{g:o.g,f:int(o.f,0,7),...(String(o.g).startsWith('f-')?{q:outs(o.q)}:{}),...(isFill(o)?{z:int(o.z,0,1e6),h:Number.isFinite(o.h)?int(o.h,0,6):3}:{}),...(o.g==='f-brush'?{b:int(o.b,1,6),e:int(o.e,1,3e4),l:(Array.isArray(o.l)?o.l:[]).slice(0,1500).map(v=>int(v,-2e5,2e5))}:{})}:o.t===4?{x:words(o.x)}:{}),...(o.t>1&&o.r?{r:int(o.r,0,359)}:{})});
+const okPic=s=>s.t<2||(s.d.length===4&&(s.t===2?isFile(s.u)&&s.d[2]>0&&s.d[3]>0:s.t===4?s.x.trim()&&s.d[2]>0&&s.d[3]>0:okKind(s.g)&&(!s.q||s.q.length>0)&&(!s.l||s.l.length>1)&&s.d[2]>=0&&s.d[3]>=0));
 const parts=new Map();
 function gotInk(m){
   let full=false,any=false;
@@ -327,7 +329,7 @@ function gotG(g){
   if(g&&Number.isFinite(g.t)&&(g.t>G.t||(g.t===G.t&&JSON.stringify(g)>JSON.stringify(G)))){
     const was=pg();G=normG(g);if(pg()!==was)choose(null);present({g:G});persist();redraw()}
 }
-const VER=8;let oldSaid=false;
+const VER=9;let oldSaid=false;
 function gotPeers(all){
   if(all.some(p=>p.presence.v_&&p.presence.v_!==MYV))checkNew(true);          // the other device has another version: look now
   if(!oldSaid&&all.some(p=>(p.presence.ver||(p.sameTab||!p.presence.r?VER:1))>VER)){oldSaid=true;note('فيه تحديث جديد. أعد فتح الصفحة هنا.')}
@@ -645,7 +647,7 @@ const SHAPES=[
 const NOFILL=new Set([...LINES,'s-axes','s-brace']);
 const SH=new Map(SHAPES.map(q=>[q[0],q[2]])),HID=new Map(SHAPES.filter(q=>q[3]).map(q=>[q[0],q[3]])),IC=new Map(ICONS.map(q=>['i-'+q[0],q[2]])),ICP=new Map();
 const isObj=s=>s.t>1, isLine=s=>s?.t===3&&LINES.has(s.g), keepsRatio=s=>s.t===2||s.t===4||s.g?.startsWith('i-');
-const okKind=g=>SH.has(g)||IC.has(g)||g==='f-fill';
+const okKind=g=>SH.has(g)||IC.has(g)||g==='f-fill'||g==='f-brush';
 const ends=(d,f)=>{const a=[f&1?d[0]+d[2]:d[0],f&2?d[1]+d[3]:d[1]];return[a,[2*d[0]+d[2]-a[0],2*d[1]+d[3]-a[1]]]};
 const boxOf=(a,b)=>({d:[Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.abs(a[0]-b[0]),Math.abs(a[1]-b[1])],f:(a[0]>b[0]?1:0)|(a[1]>b[1]?2:0)});
 const RAD=Math.PI/180;
@@ -674,7 +676,8 @@ function drawObj(c,s){
     if(p){c.translate(x,y);c.scale(w/24,h/24);c.lineWidth=[1.4,2,2.8][s.w]||2;if(s.f&4){c.globalAlpha=.28;c.fill(p);c.globalAlpha=1}c.stroke(p)}
     c.restore();return;
   }
-  if(s.g==='f-fill'){if(s.q){c.fillStyle=FC[s.c]||FC[0];c.beginPath();trace(c,s);c.fill('evenodd')}c.restore();return}
+  if(s.g==='f-brush'){c.restore();drawBrush(c,s);return}
+  if(s.g==='f-fill'){if(s.q){c.fillStyle=fillCol(s);c.beginPath();trace(c,s);c.fill('evenodd')}c.restore();return}
   const fn=s.q?p=>trace(p,s):SH.get(s.g);if(fn){c.beginPath();fn(c,x,y,Math.max(w,1),Math.max(h,1));if(s.f&4&&!NOFILL.has(s.g)){c.globalAlpha=.25;c.fill();c.globalAlpha=1}c.stroke();
     const hid_=HID.get(s.g);if(hid_){c.beginPath();hid_(c,x,y,Math.max(w,1),Math.max(h,1));c.setLineDash([lw*2.2,lw*2.2]);c.lineWidth=lw*.75;c.stroke()}}
   c.restore();
@@ -736,7 +739,7 @@ function dropPic(){
   redraw();redrawTop();
 }
 function drawSel(c){
-  drawBox(c);drawFree(c);
+  drawCut(c);drawArea(c);drawBox(c);drawFree(c);
   if(making)drawObj(c,making);
   if(drag&&drag.s.p===pg())drawObj(c,{...drag.s,d:drag.d,f:drag.f,r:drag.r});
   const s=drag?.s||S.get(sel);if(!s||TOOLS[tool][1]<4||s.p!==pg())return;const d=drag?.d||s.d,f=drag?drag.f:s.f,a=drag?drag.r:s.r||0,g=grips(s,d,f,a);
@@ -768,7 +771,7 @@ function endShape(){
     s.d=[clamp(from[0]-q/2,40,W-q-40),clamp(from[1]-h/2,40,H-h-40),q,h].map(Math.round);s.f&=4}
   adopt(s);
 }
-for(const id of['pbar','mv','mq','fb','potc'])for(const t of['pointerdown','pointermove','pointerup'])$(id).addEventListener(t,e=>e.stopPropagation());   // the board under them must not take the press
+for(const id of['pbar','mv','mq','fb','potc','bb'])for(const t of['pointerdown','pointermove','pointerup'])$(id).addEventListener(t,e=>e.stopPropagation());   // the board under them must not take the press
 $('mv').onclick=()=>{if(tool===MOVE)pick(lastInk);else{pick(MOVE);autoMove=false;choose(sel)}};
 $('pcol').innerHTML=COL.slice(0,5).map((c,k)=>`<button data-k="${k}" aria-label="${TOOLS[k][0]}" title="${TOOLS[k][0]}"><i style="background:${c}"></i></button>`).join('');
 $('pcol').onclick=e=>{
@@ -787,7 +790,7 @@ const plain=t=>t.toLowerCase().replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').rep
 for(const [n,ar,d] of ICONS){const b=btn('','',()=>{pops();const q=findSpot(1,560,560)||[W/2-280,H/2-280,560,560];adopt(newObj('i-'+n,q));tip('الأيقونة نزلت. اسحبها للمكان اللي عايزه، وكبّرها من الأركان.')});
   b.title=ar;b.setAttribute('aria-label',ar);b.dataset.q=plain(ar+' '+n);b.innerHTML=`<svg viewBox="0 0 24 24"><path d="${d}"/></svg>`;$('icl').append(b)}
 $('icq').oninput=()=>{const q=plain($('icq').value.trim());let n=0;for(const b of $('icl').children){b.hidden=!!q&&!q.split(/\s+/).every(v=>b.dataset.q.includes(v));if(!b.hidden)n++}$('ic0').hidden=n>0};
-const pops=id=>{for(const k of['shp','icn'])$(k).hidden=k!==id;$('shb').setAttribute('aria-expanded',id==='shp');$('icb').setAttribute('aria-expanded',id==='icn');if(id){menu(false);smenu(false)}};
+const pops=id=>{for(const k of['shp','icn','rbm'])$(k).hidden=k!==id;$('shb').setAttribute('aria-expanded',id==='shp');$('icb').setAttribute('aria-expanded',id==='icn');if(id){menu(false);smenu(false)}};
 $('shb').onclick=()=>pops($('shp').hidden?'shp':'');
 $('icb').onclick=()=>{pops($('icn').hidden?'icn':'');if(!$('icn').hidden&&role==='lap')$('icq').focus()};
 
@@ -858,12 +861,14 @@ addEventListener('keydown',e=>{if(!free||/INPUT|TEXTAREA/.test(e.target.tagName)
 /* ---------- the paint pot: colours the closed area that was pressed, whatever closes it ---------- */
 const FC=['#e23b2e','#ffd9d3','#ff8f1f','#ffe3c2','#ffd21f','#fff4b8','#3fae4a','#d3f0d0','#14b3c4','#cdf1f4','#2f74e6','#d3e3ff','#9441c6','#ecd9f8','#8a6142','#dfe3e4'];
 const FN=['أحمر','أحمر فاتح','برتقالي','برتقالي فاتح','أصفر','أصفر فاتح','أخضر','أخضر فاتح','تركواز','تركواز فاتح','أزرق','أزرق فاتح','بنفسجي','بنفسجي فاتح','بني','رمادي فاتح'];
-const isFill=s=>s?.g==='f-fill';
+const trace=(p,s,[x,y,w,h]=s.d)=>{for(const a of s.q){for(let k=0;k<a.length;k+=2)p[k?'lineTo':'moveTo'](x+a[k]/1e4*w,y+a[k+1]/1e4*h);p.closePath()}};
 let potCol=4,potAt=null;                            // 16 = take the colour away
 // the page is looked at in cells of 3 units
 const GC=3,GW=Math.ceil(W/GC),GH=Math.ceil(H/GC);let pot_=null;
 function potCtx(){if(!pot_){const c=document.createElement('canvas');c.width=GW;c.height=GH;pot_=c.getContext('2d',{willReadFrequently:true})}pot_.setTransform(1,0,0,1,0,0);pot_.clearRect(0,0,GW,GH);pot_.setTransform(1/GC,0,0,1/GC,0,0);return pot_}
-const solidOf=f=>{const c=potCtx();f(c);const a=c.getImageData(0,0,GW,GH).data,m=new Uint8Array(GW*GH);for(let k=0;k<m.length;k++)if(a[k*4+3]>80)m[k]=1;return m};
+function solidOf(f,b){                              // b: the only part of the page that matters
+  const c=potCtx(),m=new Uint8Array(GW*GH);f(c);const x=b?clamp(Math.floor(b[0]/GC)-2,0,GW-1):0,y=b?clamp(Math.floor(b[1]/GC)-2,0,GH-1):0,w=b?Math.min(GW-x,Math.ceil(b[2]/GC)+5):GW,h=b?Math.min(GH-y,Math.ceil(b[3]/GC)+5):GH,a=c.getImageData(x,y,w,h).data;
+  for(let v=0,k=3;v<h;v++)for(let u=0;u<w;u++,k+=4)if(a[k]>80)m[(y+v)*GW+x+u]=1;return m}
 function flood(open,k0){                            // null when it runs to the edge of the page: the area is not closed
   const m=new Uint8Array(GW*GH),st=new Int32Array(GW*GH);let n=1;st[0]=k0;m[k0]=1;
   while(n){const k=st[--n],x=k%GW;if(x===0||x===GW-1||k<GW||k>=GW*(GH-1))return null;
@@ -891,7 +896,7 @@ function areaAt(x,y){
   return{m,covers};
 }
 // the outlines of a mask, holes included
-function outlines(m){
+function outlines(m,most=1100){
   const next=new Map(),V=GW+1,add=(a,b)=>{const q=next.get(a);if(q)q.push(b);else next.set(a,[b])};
   for(let y=0;y<GH;y++)for(let x=0;x<GW;x++){const k=y*GW+x;if(!m[k])continue;const a=y*V+x;
     if(!y||!m[k-GW])add(a,a+1);if(x===GW-1||!m[k+1])add(a+1,a+V+1);if(y===GH-1||!m[k+GW])add(a+V+1,a+V);if(!x||!m[k-1])add(a+V,a)}
@@ -900,16 +905,16 @@ function outlines(m){
     do{const q=next.get(a);let n=0;if(q.length>1&&was){const right={1:V,[V]:-1,[-1]:-V,[-V]:1}[was];n=Math.max(0,q.indexOf(a+right))}const b=q.splice(n,1)[0];if(!q.length)next.delete(a);
       p.push([((a%V)+(b%V))/2*GC,(Math.floor(a/V)+Math.floor(b/V))/2*GC]);was=b-a;a=b}while(a!==s);
     let z=0;for(let k=0;k<p.length;k++){const u=p[k],v=p[(k+1)%p.length];z+=u[0]*v[1]-v[0]*u[1]}if(Math.abs(z)/2>40*GC*GC)out.push(p)}
-  for(let e=1.8;e<20;e*=1.4){const r=out.map(p=>{const h=p.length>>1;return[...thin(p.slice(0,h+1),e).slice(0,-1),...thin([...p.slice(h),p[0]],e).slice(0,-1)]}).filter(p=>p.length>2);if(r.reduce((n,p)=>n+p.length,0)<1100&&r.length<60)return r}
+  for(let e=1.8;e<20;e*=1.4){const r=out.map(p=>{const h=p.length>>1;return[...thin(p.slice(0,h+1),e).slice(0,-1),...thin([...p.slice(h),p[0]],e).slice(0,-1)]}).filter(p=>p.length>2);if(r.reduce((n,p)=>n+p.length,0)<most&&r.length<60)return r}
   return out.sort((a,b)=>b.length-a.length).slice(0,20).map(p=>thin(p,20)).filter(p=>p.length>2);
 }
-function fillOf(m,o,z,c){const l=outlines(m);if(!l.length)return null;const d=extent(l.flat());return{i:rid(),p:pg(),t:3,c,w:0,o,g:'f-fill',f:0,z,d,q:packed(l,d)}}
+function fillOf(m,o,z,c,h=shadeNow){const l=outlines(m);if(!l.length)return null;const d=extent(l.flat());return{i:rid(),p:pg(),t:3,c,w:0,o,g:'f-fill',f:0,z,h,d,q:packed(l,d)}}
 function paintAt([x,y]){
   const r=areaAt(x,y);if(!r){tip('المساحة دي مفتوحة. قفّل الخطوط حواليها الأول وبعدين لوّنها.');return}
   const {m,covers}=r,gone=[],add=[],fills=onPage().filter(isFill);let same_=false;
-  for(const s of fills){const b=solidOf(c=>drawObj(c,{...s,c:0}));let n=0,h=0;for(let k=0;k<b.length;k++)if(b[k]){n++;if(m[k])h++}
-    if(h>=n*.9){gone.push(s);if(s.c===potCol&&gone.length===1){let a=0;for(let k=0;k<m.length;k++)a+=m[k];same_=n>a*.95}}
-    else if(potCol>15&&h>n*.02){for(let k=0;k<b.length;k++)if(m[k])b[k]=0;gone.push(s);const q=fillOf(b,s.o,s.z,s.c);if(q)add.push(q)}}      // one part of a bigger coloured area
+  for(const s of fills){const hand=s.g==='f-brush',b=solidOf(c=>drawObj(c,hand?{...s,b:1}:{...s,c:0}),sbox(s));let n=0,h=0;for(let k=0;k<b.length;k++)if(b[k]){n++;if(m[k])h++}
+    if(h>=n*(hand?.6:.9)){gone.push(s);if(!hand&&s.c===potCol&&(s.h??3)===shadeNow&&gone.length===1){let a=0;for(let k=0;k<m.length;k++)a+=m[k];same_=n>a*.95}}
+    else if(!hand&&potCol>15&&h>n*.02){for(let k=0;k<b.length;k++)if(m[k])b[k]=0;gone.push(s);const q=fillOf(b,s.o,s.z,s.c,s.h??3);if(q)add.push(q)}}      // one part of a bigger coloured area
   if(potCol>15){if(!gone.length){const f=covers.find(s=>s.t===3&&!isFill(s));if(f)did(run({swap:{i:f.i,s:{...f,f:f.f&~4}}}));else tip('المساحة دي مفيهاش لون.');return}}
   else{
     if(same_&&gone.length===1)return;
@@ -917,12 +922,105 @@ function paintAt([x,y]){
   }
   add.forEach(s=>S.has(s.i)||(s.i=rid()));did(run({mix:{del:gone.map(s=>s.i),add}}));
 }
-$('potc').innerHTML=FC.map((c,k)=>`<button data-k="${k}" title="${FN[k]}" aria-label="${FN[k]}"><i style="background:${c}"></i></button>`).join('')+'<button data-k="16" id="pot0">شيل اللون</button>';
-$('potc').onclick=e=>{const b=e.target.closest('button');if(b){potCol=+b.dataset.k;ui()}};
-$('pot').onclick=()=>{pops();menu(false);smenu(false);if(tool===POT)pick(lastInk);else{pick(POT);tip('اختار لون، ودوس جوه أي مساحة مقفولة عشان تتلوّن.')}};
+/* ---------- colouring with a brush inside one closed area ---------- */
+// t=3 with g 'f-brush': q and d are the area (as in 'f-fill'), b = kind of brush, l = the path in ten-thousandths of d, e = its width in ten-thousandths of the area's size, h = shade
+const BR=[['املا المساحة كلها','<path d="m10 4 8 8-7 7a2 2 0 0 1-2.800 0L3 13.800A2 2 0 0 1 3 11zM3.500 12.500h14M7 1l4 4"/><path d="M20.500 15c1 1.600 1.500 2.500 1.500 3.300a1.600 1.600 0 0 1-3.200 0c0-.8.600-1.700 1.700-3.300z" fill="currentColor"/>'],
+  ['فلوماستر'],['ألوان خشب'],['ألوان شمع'],['ألوان مية'],['رش'],['فرشة زيت']];
+const BW=[[60,130,270],[34,70,140],[70,140,260],[110,220,400],[120,240,430],[90,180,330]];
+let brushK=0,shadeNow=3,area=null,painting=null;     // area: the closed place being coloured {p,m,d,q,l}
+const tint=(hex,h=3)=>{const v=[1,3,5].map(k=>parseInt(hex.slice(k,k+2),16)),to=h<3?255:0,r=h<3?(3-h)*.26:(h-3)*.2;return'#'+v.map(a=>Math.round(a+(to-a)*r).toString(16).padStart(2,'0')).join('')};
+const fillCol=s=>tint(FC[s.c]||FC[0],s.h);
+const tiles=new Map();
+// grains are drawn once for each colour and repeated
+function grain(kind,hex){
+  const key=kind+hex;if(tiles.has(key))return tiles.get(key);if(tiles.size>150)tiles.clear();
+  const N=128,c=document.createElement('canvas');c.width=c.height=N;const x=c.getContext('2d'),im=x.createImageData(N,N),[r,g,b]=[1,3,5].map(k=>parseInt(hex.slice(k,k+2),16));
+  let z=kind.charCodeAt(0)*7919+kind.length;const rnd=()=>{z=(z+0x6D2B79F5)|0;let t=Math.imul(z^(z>>>15),1|z);t=(t+Math.imul(t^(t>>>7),61|t))^t;return((t^(t>>>14))>>>0)/4294967296};
+  const net=n=>{const a=Array.from({length:n*n},rnd),f=N/n;return(u,v)=>{const p=u/f,q=v/f,i=Math.floor(p),j=Math.floor(q),s=p-i,t=q-j,A=(m,k)=>a[(k%n)*n+m%n];return(A(i,j)*(1-s)+A(i+1,j)*s)*(1-t)+(A(i,j+1)*(1-s)+A(i+1,j+1)*s)*t}};
+  const n8=net(8),n32=net(32),n64=net(64),streak=Array.from({length:N},rnd),dens={s1:.10,s2:.22,s3:.5}[kind];
+  for(let v=0;v<N;v++)for(let u=0;u<N;u++){let a;
+    if(kind==='wood'){const q=streak[(u+v)%N]*.45+n64(u,v)*.35+rnd()*.2;a=q>.42?.62+q*.35:q*.7}
+    else if(kind==='wax'){const q=n64(u,v)*.6+n32(u,v)*.4;a=q>.46?.95:q>.38?.6:.14}
+    else if(kind==='cloud')a=.22+n8(u,v)*.6+(n32(u,v)-.5)*.2;
+    else a=rnd()<dens?.55+rnd()*.45:0;
+    const k=(v*N+u)*4;im.data[k]=r;im.data[k+1]=g;im.data[k+2]=b;im.data[k+3]=Math.round(clamp(a,0,1)*255)}
+  x.putImageData(im,0,0);const p=x.createPattern(c,'repeat'),m={wood:5,wax:9,cloud:14}[kind]||7;p.setTransform(new DOMMatrix([m,0,0,m,0,0]));tiles.set(key,p);return p;
+}
+function drawBrush(c,s){
+  const [x,y,w,h]=s.d,l=s.l||[],n=l.length/2;if(!s.q||!n)return;const col=fillCol(s),lw=Math.max(8,s.e/1e4*Math.sqrt(w*h));
+  c.save();c.beginPath();trace(c,s);c.clip('evenodd');c.translate(x,y);c.lineCap=c.lineJoin='round';
+  const p=new Path2D(),X=k=>l[k*2]/1e4*w,Y=k=>l[k*2+1]/1e4*h;p.moveTo(X(0),Y(0));
+  if(n===1)p.lineTo(X(0)+1,Y(0));for(let k=1;k<n;k++)if(k<n-1)p.quadraticCurveTo(X(k),Y(k),(X(k)+X(k+1))/2,(Y(k)+Y(k+1))/2);else p.lineTo(X(k),Y(k));
+  const go=(style,z,a=1)=>{c.strokeStyle=style;c.lineWidth=lw*z;c.globalAlpha=a;c.stroke(p)};
+  if(s.b===2)go(grain('wood',col),1);
+  else if(s.b===3)go(grain('wax',col),1);
+  else if(s.b===4){c.globalCompositeOperation='multiply';go(col,1,.12);go(col,.9,.12);go(grain('cloud',col),.95,.5)}
+  else if(s.b===5){go(grain('s1',col),1);go(grain('s2',col),.72);go(grain('s3',col),.42)}
+  else if(s.b===6){const N=11,dark=tint(col,4),pale=tint(col,2.4);for(let k=0;k<N;k++){const u=(k/(N-1)-.5)*lw*.86;c.save();c.translate(u*.78,-u*.62);c.strokeStyle=k%4===1?dark:k%4===3?pale:col;c.lineWidth=lw/N*(k%3===0?2.1:1.5);c.globalAlpha=.94;c.stroke(p);c.restore()}}
+  else go(col,1);
+  c.restore();
+}
+// while it is being painted it lies over the page, so what belongs above it is drawn again
+function overBrush(c,s){
+  ink(c,s);const b=s.d;for(const q of onPage()){if(isFill(q)||q.t===1||q.o<s.o)continue;const z=sbox(q);if(z[0]<b[0]+b[2]&&z[0]+z[2]>b[0]&&z[1]<b[1]+b[3]&&z[1]+z[3]>b[1])ink(c,q)}
+}
+function pickArea(x,y){
+  const r=areaAt(x,y);if(!r)return null;const l=outlines(r.m,500);if(!l.length)return null;const d=extent(l.flat());
+  return{p:pg(),m:r.m,d,q:packed(l,d),o:Math.max(0,...r.covers.map(s=>isFill(s)?s.o:s.o+1))};
+}
+const inArea=(x,y)=>!!area&&area.m[Math.floor(y/GC)*GW+Math.floor(x/GC)]===1;
+function areaOff(){area=null;painting=null;potBar();redrawTop()}
+function brushDown(e){
+  const p=at(e);let fresh=false;if(area&&area.p!==pg())area=null;
+  if(!area){area=pickArea(p[0],p[1]);fresh=true;if(!area){tip('المساحة دي مفتوحة. دوس جوه شكل مقفول عشان يتحدد.');return}}
+  painting={i:rid(),pts:[[p[0],p[1]]],fresh,e:BW[brushK-1][wid],at:0};potBar();
+}
+function brushRec(eps){
+  const q=painting,[x,y,w,h]=area.d;let l=q.pts;for(let k=eps;k<60&&(k===eps||l.length>650);k*=1.5)l=thin(q.pts,k);
+  return{i:q.i,p:area.p,t:3,c:Math.min(potCol,15),w:0,o:area.o,g:'f-brush',f:0,z:q.z??=1+Math.max(0,...onPage().filter(isFill).map(s=>s.z||0)),b:brushK,h:shadeNow,e:Math.round(q.e/Math.sqrt(w*h)*1e4),d:area.d,q:area.q,l:l.flatMap(p=>[Math.round((p[0]-x)/w*1e4),Math.round((p[1]-y)/h*1e4)])};
+}
+function brushMove(e){
+  const q=painting;if(!q)return;
+  for(const v of e.getCoalescedEvents?.().length?e.getCoalescedEvents():[e]){const p=at(v),a=q.pts[q.pts.length-1];if(Math.hypot(p[0]-a[0],p[1]-a[1])>6&&q.pts.length<9000)q.pts.push([p[0],p[1]])}
+  if(q.pts.length>2&&others.length&&Date.now()-q.at>130){q.at=Date.now();room?.emit('live',brushRec(6))}
+}
+function brushUp(){
+  const q=painting;if(!q)return;const a=q.pts[0],tap=Math.max(...q.pts.map(p=>Math.hypot(p[0]-a[0],p[1]-a[1])))<Math.max(40,9/box.width*W);
+  const off=()=>{painting=null;room?.emit('scrap',{i:q.i})};
+  if(tap&&q.fresh){off();tip('اتحددت. لوّن جواها براحتك، واللون مش هيطلع براها.');return}
+  if(tap&&!inArea(...a)){off();const n=pickArea(...a);if(n)area=n;else tip('المساحة دي مفتوحة. دوس جوه شكل مقفول عشان يتحدد.');return}
+  const s=brushRec(2.5),b=solidOf(c=>drawBrush(c,{...s,b:1}),s.d);painting=null;
+  if(!b.some(Boolean)){room?.emit('scrap',{i:q.i});return}            // it never came inside
+  addMany([s]);did({del:[s.i]});
+}
+function drawArea(c){
+  if(!area||area.p!==pg()||tool!==POT||!brushK)return;
+  if(painting&&(painting.pts.length>1||!painting.fresh))overBrush(c,brushRec(2.5));
+  const s={q:area.q,d:area.d};c.save();c.beginPath();c.rect(0,0,W,H);trace(c,s);c.fillStyle='#ffffff8c';c.fill('evenodd');
+  c.beginPath();trace(c,s);c.lineWidth=14;c.strokeStyle='#fff';c.stroke();c.setLineDash([46,30]);c.lineWidth=10;c.strokeStyle='#ff5a3c';c.stroke();c.restore();
+}
+/* its panel */
+let potMin=false;
+function potBar(){
+  const on=tool===POT;$('potc').hidden=!on;$('bb').hidden=!on||!brushK||!area||area.p!==pg();if(!on)return;
+  const room_=board.offsetLeft-($('stage').clientWidth?0:0),out=room_>=150;if(out)potMin=false;$('potc').classList.toggle('out',out);$('potc').classList.toggle('min',potMin);
+  [...$('potb').children].forEach((b,k)=>b.setAttribute('aria-pressed',k===brushK&&potCol<16||(k===7&&potCol>15)));
+  [...$('potk').children].forEach((b,k)=>{b.setAttribute('aria-pressed',k===potCol);b.firstChild.style.background=tint(FC[k],shadeNow)});
+  $('pot1').disabled=!shadeNow;$('pot2').disabled=shadeNow>5;$('pots').style.background=tint(FC[Math.min(potCol,15)],shadeNow);
+  $('potm').firstElementChild.style.background=potCol>15?'#fff':tint(FC[potCol],shadeNow);$('potm').lastElementChild.textContent=potMin?'افتح الألوان':'اخفي الألوان';$('potm').hidden=out;
+}
+$('potb').innerHTML=BR.map(([n,d],k)=>`<button data-k="${k}" title="${n}" aria-label="${n}">${d?`<svg viewBox="0 0 24 24">${d}</svg>`:''}</button>`).join('')+'<button data-k="7" title="شيل اللون" aria-label="شيل اللون"><svg viewBox="0 0 24 24"><path d="M12 4c3.500 4.500 5.500 7.500 5.500 10a5.500 5.500 0 0 1-11 0c0-2.500 2-5.500 5.500-10zM4 4l16 16"/></svg></button>';
+for(let k=1;k<7;k++){const c=document.createElement('canvas');c.width=72;c.height=56;const x=c.getContext('2d');x.scale(.09,.09);drawBrush(x,{d:[0,0,800,622],q:[[0,0,10000,0,10000,10000,0,10000]],b:k,c:k===4?10:0,h:3,e:k===2?3000:4300,l:[1800,7200,3600,2800,5400,7000,8200,3000]});$('potb').children[k].append(c)}
+$('potk').innerHTML=FC.map((c,k)=>`<button data-k="${k}" title="${FN[k]}" aria-label="${FN[k]}"><i></i></button>`).join('');
+$('potb').onclick=e=>{const b=e.target.closest('button');if(!b)return;const k=+b.dataset.k;
+  if(k===7){potCol=16;brushK=0;area=null;tip('دوس على أي مساحة متلوّنة عشان لونها يتشال.')}
+  else{if(potCol>15)potCol=4;brushK=k;if(!k)area=null;tip(!k?'اختار لون، ودوس جوه أي مساحة مقفولة عشان تتملي.':area?`${BR[k][0]}: لوّن جوه المساحة اللي اخترتها.`:`${BR[k][0]}: دوس جوه الشكل اللي عايز تلوّنه، وبعدين لوّن براحتك.`)}ui();redrawTop()};
+$('potk').onclick=e=>{const b=e.target.closest('button');if(b){potCol=+b.dataset.k;ui()}};
+$('pot1').onclick=()=>{shadeNow=Math.max(0,shadeNow-1);ui()};$('pot2').onclick=()=>{shadeNow=Math.min(6,shadeNow+1);ui()};
+$('potm').onclick=()=>{potMin=!potMin;ui()};$('bb1').onclick=()=>{areaOff();tip('دوس جوه الشكل اللي عايز تلوّنه.')};
+$('pot').onclick=()=>{pops();menu(false);smenu(false);if(tool===POT)pick(lastInk);else{potMin=false;pick(POT);tip('اختار لون، ودوس جوه أي مساحة مقفولة تتملي. أو اختار فرشة ولوّن بإيدك.')}};
 
 /* ---------- what belongs together: an outline, the lines that divide it, its colours, and what is written in it ---------- */
-const trace=(p,s,[x,y,w,h]=s.d)=>{for(const a of s.q){for(let k=0;k<a.length;k+=2)p[k?'lineTo':'moveTo'](x+a[k]/1e4*w,y+a[k+1]/1e4*h);p.closePath()}};
 const paths=new WeakMap(),hit_=document.createElement('canvas').getContext('2d');
 function pathOf(s){                                 // in the unturned box
   let p=paths.get(s);if(p)return p;p=new Path2D();const [x,y,w,h]=s.d;
@@ -956,6 +1054,53 @@ function turned(s,[mx,my],a){
   if(isLine(s)){const [p,q]=ends(s.d,s.f),n=boxOf(go(...p),go(...q));return{...s,d:n.d,f:n.f|(s.f&4)}}
   const m=mid(s.d),n=go(...m);return{...s,d:[n[0]-s.d[2]/2,n[1]-s.d[3]/2,s.d[2],s.d[3]],r:Math.round((s.r||0)+a+360)%360};
 }
+
+/* ---------- the second eraser: takes away only what it passes over ---------- */
+// cut = {m: stroke id -> what is left of it, path, r}; the page changes for good when the eraser is lifted
+const CR=[28,55,105];
+function sliced(d,x,y,r){                           // null when nothing is touched
+  const n=d.length/3,gap=(a,b)=>{const vx=d[b*3]-d[a*3],vy=d[b*3+1]-d[a*3+1],q=vx*vx+vy*vy,u=q?clamp(((x-d[a*3])*vx+(y-d[a*3+1])*vy)/q,0,1):0;return Math.hypot(x-d[a*3]-u*vx,y-d[a*3+1]-u*vy)};
+  let hit=false;for(let k=0;k<Math.max(1,n-1)&&!hit;k++)hit=gap(k,Math.min(k+1,n-1))<r;if(!hit)return null;
+  const out=[];let cur=[];const end=()=>{if(cur.length>5)out.push(cur);cur=[]},add=(a,b,c)=>{if(Math.hypot(a-x,b-y)<r)end();else cur.push(Math.round(a),Math.round(b),Math.round(c))};
+  for(let k=0;k<n;k++){const a=k*3;
+    if(k&&gap(k-1,k)<r+12){const L=Math.hypot(d[a]-d[a-3],d[a+1]-d[a-2]),m=Math.ceil(L/10);for(let j=1;j<m;j++)add(d[a-3]+(d[a]-d[a-3])*j/m,d[a-2]+(d[a+1]-d[a-2])*j/m,d[a-1]+(d[a+2]-d[a-1])*j/m)}
+    add(d[a],d[a+1],d[a+2])}
+  end();return out;
+}
+function cutStep(e){
+  const q=at(e),a=cut.path[cut.path.length-1]||q;cut.path.push([q[0],q[1]]);const n=Math.ceil(Math.hypot(q[0]-a[0],q[1]-a[1])/(cut.r*.5))||1;let any=false;
+  for(let k=1;k<=n;k++){const x=a[0]+(q[0]-a[0])*k/n,y=a[1]+(q[1]-a[1])*k/n;
+    for(const s of S.values()){if(s.p!==pg()||s.t>1)continue;const r=cut.r+(s.t?HW:PW)[s.w]*.3,b=sbox(s);if(x<b[0]-r||y<b[1]-r||x>b[0]+b[2]+r||y>b[1]+b[3]+r)continue;
+      const now=cut.m.get(s.i)||[s.d],out=[];let hit=false;for(const d of now){const z=sliced(d,x,y,r);if(z){hit=true;out.push(...z)}else out.push(d)}if(hit){cut.m.set(s.i,out);any=true}}}
+  if(any)redraw();
+}
+const rubber=c=>{const p=cut.path;c.lineCap=c.lineJoin='round';c.lineWidth=cut.r*2;c.beginPath();p.forEach((q,k)=>c[k?'lineTo':'moveTo'](...q));if(p.length===1)c.lineTo(p[0][0]+1,p[0][1]);c.stroke()};
+const region=(c,s)=>{if(s.r){const m=mid(s.d);c.translate(...m);c.rotate(s.r*RAD);c.translate(-m[0],-m[1])}c.beginPath();trace(c,s)};
+function cutReach(){const b=extent(cut.path);return[b[0]-cut.r,b[1]-cut.r,b[2]+2*cut.r,b[3]+2*cut.r]}
+const meet=(a,b)=>a[0]<b[0]+b[2]&&a[0]+a[2]>b[0]&&a[1]<b[1]+b[3]&&a[1]+a[3]>b[1];
+function cutEnd(){
+  const add=[],del=[];
+  for(const [i,l] of cut.m){const s=S.get(i);if(!s)continue;del.push(i);l.forEach(d=>add.push({...s,i:rid(),d}))}
+  const b=cutReach(),low=onPage().filter(s=>isFill(s)&&meet(sbox(s),b));
+  if(low.length){const E=solidOf(c=>{c.strokeStyle='#000';rubber(c)},b);
+    for(const s of low){
+      const hand=s.g==='f-brush',z=sbox(s),paint_=hand?solidOf(c=>drawObj(c,{...s,b:1}),z):null,m=solidOf(c=>{c.save();region(c,s);c.fillStyle='#000';c.fill('evenodd');c.restore()},z),on=paint_||m;
+      let hit=0,left=0;for(let k=0;k<m.length;k++){if(on[k])E[k]?hit++:left++;if(E[k])m[k]=0}
+      if(hit<4)continue;del.push(s.i);if(left<12)continue;
+      const q=outlines(m,900).map(p=>p.flatMap(([x,y])=>{const u=toBox(s.d,s.r,x,y);return[clamp(Math.round((u[0]-s.d[0])/s.d[2]*1e4),0,1e4),clamp(Math.round((u[1]-s.d[1])/s.d[3]*1e4),0,1e4)]}));
+      if(q.length)add.push({...s,i:rid(),q})}}
+  cut=null;if(del.length){did(run({mix:{del,add}}));missed=0}else{redraw();return false}
+  return true;
+}
+function drawCut(c){
+  if(!cut?.path.length)return;const b=cutReach(),low=onPage().filter(s=>isFill(s)&&meet(sbox(s),b));
+  if(low.length){for(const s of low){c.save();region(c,s);c.clip('evenodd');c.setTransform(top.getTransform());c.strokeStyle='#fff';rubber(c);c.restore()}
+    for(const q of onPage())if(!isFill(q)&&q.t!==1&&q.t!==2&&meet(sbox(q),b))ink(c,q);cutInk(c)}
+  const p=cut.path[cut.path.length-1];c.save();c.beginPath();c.arc(...p,cut.r,0,7);c.fillStyle='#ffffffb0';c.fill();c.lineWidth=7;c.strokeStyle='#2f7fb8';c.stroke();c.restore();
+}
+function cutInk(c){if(cut)for(const [i,l] of cut.m){const s=S.get(i);if(s?.p===pg())l.forEach(d=>ink(c,{...s,d}))}}
+const setRub=v=>{rubPart=v;pref('rub',v?'1':'0');$('rb1').setAttribute('aria-pressed',!v);$('rb2').setAttribute('aria-pressed',v);document.querySelector('#pens button[data-k="6"]').classList.toggle('part',v)};
+$('rb1').onclick=()=>{setRub(false);pops()};$('rb2').onclick=()=>{setRub(true);pops();tip('امسح الحتة اللي عايزها بس. حجم الممحاة من الدواير اللي تحت.')};setRub(pref('rub')==='1');
 
 /* ---------- text typed on the board ---------- */
 // type 4: x=the words, d=[x,y,width,height]; the letters take their size from the height of the box
@@ -1358,7 +1503,7 @@ async function openBoard(b,quiet){
   if(b===B)return;
   if(B){keep();if(dirty.size||gDirty)await Promise.race([flush(),new Promise(r=>setTimeout(r,2500))])}
   if(filesFor){await Promise.race([saveFiles(),wait(2500)])}clearTimeout(fsT);fsSoon=Infinity;filesFor=null;sig='';closeAll();say('');
-  B=b;S=new Map();dead=new Set();dirty=new Set();gDirty=false;hash=0;order=0;G=newG();undoS=[];redoS=[];outQ=[];delQ=[];lives.clear();spots.clear();parts.clear();lists.clear();mine=null;pid=null;diffAt=0;imgs.clear();alias.clear();drag=null;if(typing)closeText(false);free=null;choose(null);
+  B=b;S=new Map();dead=new Set();dirty=new Set();gDirty=false;hash=0;order=0;G=newG();undoS=[];redoS=[];outQ=[];delQ=[];lives.clear();spots.clear();parts.clear();lists.clear();mine=null;pid=null;diffAt=0;imgs.clear();alias.clear();drag=null;if(typing)closeText(false);free=null;area=painting=cut=null;choose(null);
   try{const z=JSON.parse(localStorage.getItem(lkey(b)));if(z){z.s.forEach(put);dead=new Set(z.x);G=normG(z.g);dirty=new Set(z.q);gDirty=!!z.gq}}catch{}
   const st=lessons.find(l=>l.id===b)?.state;if(st)gotG(st);
   pref('-last-'+uid,b);fl.key='';title();redraw();redrawTop();present({b,h:hash,g:G,r:role});share();

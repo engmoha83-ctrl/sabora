@@ -155,13 +155,17 @@ main>*{min-height:0}
 #mv,#mq{position:absolute;top:8px;left:8px;z-index:2;padding:0;width:44px;display:grid;place-items:center;background:var(--tray);color:var(--ink);box-shadow:0 2px 8px rgb(0 0 0/.25);cursor:pointer}
 #mq{top:57px}
 #mv svg,#mq svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}#mv[aria-pressed=true],#mq[aria-pressed=true]{background:var(--acc);color:#1b0a05}
-body:not(.tab):fullscreen #mv,body:not(.tab):fullscreen #mq,body:not(.tab):fullscreen #potc,body:not(.tab):fullscreen #fb,body:not(.tab):fullscreen #pbar{display:none}
+body:not(.tab):fullscreen #mv,body:not(.tab):fullscreen #mq,body:not(.tab):fullscreen #potc,body:not(.tab):fullscreen #fb,body:not(.tab):fullscreen #bb,body:not(.tab):fullscreen #pbar{display:none}
 #pbar{position:absolute;top:8px;left:60px;z-index:2;display:flex;flex-wrap:wrap;gap:6px;max-width:calc(100% - 68px);cursor:default}
 #pbar.side{top:106px;left:8px;flex-direction:column;align-items:flex-start;max-width:none;max-height:calc(100% - 112px);gap:5px}#pbar.side #pcol{flex-direction:column}#pbar.side #pcol button{min-width:44px;min-height:34px}#pbar.side>button{padding:0 6px;font-size:13px;min-height:38px}
 #pbar button{background:var(--wall);color:#fff;font-size:14px;box-shadow:0 2px 8px rgb(0 0 0/.3)}#pbar #delp{background:#b3260c}
-#potc{position:absolute;top:106px;left:8px;z-index:2;display:grid;grid-template-columns:repeat(2,40px);background:#fff;border-radius:8px;box-shadow:0 2px 8px rgb(0 0 0/.3);padding:3px;cursor:default;max-height:calc(100% - 112px);overflow-y:auto}
-#potc button{min-height:36px;min-width:0;padding:0;background:none;color:var(--ink);display:grid;place-items:center}#potc i{width:26px;height:26px;border-radius:50%;border:1px solid rgb(0 0 0/.18)}#potc [aria-pressed=true] i{outline:3px solid var(--acc);outline-offset:1px}
-#potc #pot0{grid-column:1/-1;font-size:13px;background:var(--tray);margin-top:3px}#potc #pot0[aria-pressed=true]{background:var(--ink);color:#fff}
+#potc{position:absolute;top:106px;left:8px;z-index:2;width:132px;background:#fff;color:var(--ink);border-radius:8px;box-shadow:0 2px 8px rgb(0 0 0/.3);padding:4px;cursor:default;max-height:calc(100% - 112px);overflow-y:auto}
+#potc.out{left:-142px;top:0;max-height:100%}
+#potc button{min-width:0;padding:0;color:var(--ink)}#potm{display:flex;width:100%;align-items:center;justify-content:center;gap:6px;font-size:13px;min-height:36px;background:var(--tray)!important}#potm i{width:20px;height:20px;border-radius:50%;border:1px solid rgb(0 0 0/.2)}#potc.min>:not(#potm){display:none}
+#potb,#potk{display:grid;grid-template-columns:repeat(4,1fr)}#potb{gap:2px}#potb button{height:38px;min-height:38px;display:grid;place-items:center}#potb canvas{width:30px;height:23px}#potb svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}#potb [aria-pressed=true]{background:var(--tray);outline:3px solid var(--acc);outline-offset:-3px}
+#poth{display:grid;grid-template-columns:1fr 30px 1fr;align-items:center;justify-items:center;gap:3px;margin:5px 0}#poth button{width:100%;font-size:13px;min-height:38px;background:var(--tray)}#poth button:disabled{opacity:.4}#pots{width:26px;height:26px;border-radius:50%;border:1px solid rgb(0 0 0/.2)}
+#potk button{min-height:38px;height:38px;display:grid;place-items:center}#potk i{width:24px;height:24px;border-radius:50%;border:1px solid rgb(0 0 0/.18)}#potk [aria-pressed=true] i{outline:3px solid var(--acc);outline-offset:1px}
+#bb{position:absolute;top:8px;left:50%;transform:translateX(-50%);z-index:2;cursor:default}#bb button{background:var(--wall);color:#fff;font-size:14px;box-shadow:0 2px 8px rgb(0 0 0/.3);white-space:nowrap}
 #fb{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);z-index:2;display:flex;gap:6px;cursor:default}#fb button{background:var(--wall);color:#fff;font-size:14px;box-shadow:0 2px 8px rgb(0 0 0/.3);white-space:nowrap}#fb #fb1{background:var(--acc);color:#1b0a05;font-weight:700}
 #pcol{display:flex;background:#fff;border-radius:8px;box-shadow:0 2px 8px rgb(0 0 0/.3)}#pbar #pcol button{background:none;box-shadow:none;padding:0;min-width:36px;display:grid;place-items:center}
 #pcol i{width:20px;height:20px;border-radius:50%}#pcol [aria-pressed=true] i{outline:3px solid var(--acc);outline-offset:2px}#pbar #pfill[aria-pressed=true]{background:var(--acc);color:#1b0a05}
@@ -201,7 +205,7 @@ body:not(.tab):fullscreen #mv,body:not(.tab):fullscreen #mq,body:not(.tab):fulls
 #split::before{content:"";width:5px;height:64px;border-radius:3px;background:var(--soft)}
 #stage{position:relative;display:grid;place-items:center;overflow:hidden}
 #board{position:relative;background:#fff;box-shadow:0 0 0 5px var(--tray),0 0 0 6px var(--tray2),0 12px 0 -2px rgb(0 0 0/.22);touch-action:none;cursor:crosshair;-webkit-touch-callout:none}
-#board canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#board>canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 #hint{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:#6b7d80;padding:20px;pointer-events:none}
 @media(max-width:799px){main:not(.solo){grid-template:minmax(0,4fr) 10px minmax(0,6fr)/minmax(0,1fr)}#split{visibility:hidden}}
 </style>
@@ -222,7 +226,7 @@ body:not(.tab):fullscreen #mv,body:not(.tab):fullscreen #mq,body:not(.tab):fulls
   </section>
   <div id="split" role="separator" tabindex="0" aria-label="حجم الفيديو والسبورة" aria-orientation="vertical"></div>
   <section id="stage" aria-label="السبورة">
-    <div id="board"><canvas id="base"></canvas><canvas id="top"></canvas><button id="mv" aria-pressed="false" title="حرّك الصور والأشكال" aria-label="حرّك الصور والأشكال"><svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M12 3 9.500 5.500M12 3l2.500 2.500M12 21l-2.500-2.500M12 21l2.500-2.500M3 12l2.500-2.500M3 12l2.500 2.500M21 12l-2.500-2.500M21 12l-2.500 2.500"/></svg></button><button id="mq" aria-pressed="false" title="حدّد بمربع" aria-label="حدّد بمربع"><svg viewBox="0 0 24 24"><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M11 4h2M11 20h2M4 11v2M20 11v2"/></svg></button><div id="potc" hidden role="group" aria-label="ألوان التلوين"></div><div id="fb" hidden role="group" aria-label="الشكل الحر"><button id="fb1">اقفل الشكل</button><button id="fb2">ارجع خطوة</button><button id="fb3">إلغاء</button></div><div id="pbar" hidden role="group" aria-label="العنصر المختار"><button id="ped" hidden>عدّل</button><button id="copp">نسخ</button><button id="cutp">قص</button><button id="delp">امسح</button><span id="pcol" role="group" aria-label="اللون"></span><button id="pfill" aria-pressed="false">تلوين من جوه</button></div><div id="hint">اكتب هنا بالقلم أو الصباع أو الماوس</div></div>
+    <div id="board"><canvas id="base"></canvas><canvas id="top"></canvas><button id="mv" aria-pressed="false" title="حرّك الصور والأشكال" aria-label="حرّك الصور والأشكال"><svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M12 3 9.500 5.500M12 3l2.500 2.500M12 21l-2.500-2.500M12 21l2.500-2.500M3 12l2.500-2.500M3 12l2.500 2.500M21 12l-2.500-2.500M21 12l-2.500 2.500"/></svg></button><button id="mq" aria-pressed="false" title="حدّد بمربع" aria-label="حدّد بمربع"><svg viewBox="0 0 24 24"><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M11 4h2M11 20h2M4 11v2M20 11v2"/></svg></button><div id="potc" hidden role="group" aria-label="التلوين"><button id="potm"><i></i><span>اخفي الألوان</span></button><div id="potb" role="group" aria-label="طريقة التلوين"></div><div id="poth" role="group" aria-label="درجة اللون"><button id="pot1" title="خفّف اللون">أفتح</button><i id="pots"></i><button id="pot2" title="تقّل اللون">أغمق</button></div><div id="potk" role="group" aria-label="اللون"></div></div><div id="bb" hidden><button id="bb1">لوّن مساحة تانية</button></div><div id="fb" hidden role="group" aria-label="الشكل الحر"><button id="fb1">اقفل الشكل</button><button id="fb2">ارجع خطوة</button><button id="fb3">إلغاء</button></div><div id="pbar" hidden role="group" aria-label="العنصر المختار"><button id="ped" hidden>عدّل</button><button id="copp">نسخ</button><button id="cutp">قص</button><button id="delp">امسح</button><span id="pcol" role="group" aria-label="اللون"></span><button id="pfill" aria-pressed="false">تلوين من جوه</button></div><div id="hint">اكتب هنا بالقلم أو الصباع أو الماوس</div></div>
   </section>
 </main>
 
@@ -259,6 +263,8 @@ body:not(.tab):fullscreen #mv,body:not(.tab):fullscreen #mq,body:not(.tab):fulls
 .pop .sure{background:#b3260c!important;color:#fff!important}
 .pop .red{color:#b3260c;font-weight:500}
 @media(min-width:1024px) and (max-width:1250px){#pens button{width:40px;min-width:40px}#tray #wid button{min-width:38px;width:38px}#tray{padding-inline:8px;column-gap:8px}}
+#rbm [aria-pressed=true]{background:var(--ink)!important;color:#fff}#rbm button::before{content:"";display:inline-block;width:34px;height:12px;margin-inline-end:10px;vertical-align:middle;border-radius:6px;background:linear-gradient(#0000 4px,#9aa5a8 4px 8px,#0000 8px)}#rbm #rb2::before{background:linear-gradient(90deg,#1457d9 11px,#0000 11px 23px,#1457d9 23px);height:4px}
+#pens .part svg{clip-path:polygon(0 0,62% 0,100% 22%,100% 100%,0 100%)}
 </style>
 <footer id="tray">
   <div class="g" id="pens" role="group" aria-label="الأدوات"></div>
@@ -284,6 +290,7 @@ body:not(.tab):fullscreen #mv,body:not(.tab):fullscreen #mq,body:not(.tab):fulls
     <button id="save" hidden aria-expanded="false" title="نزّل نسخة" aria-label="نزّل نسخة" class="tx"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg><span>نزّل نسخة</span></button>
     <button id="wipe" aria-expanded="false" title="امسح" aria-label="امسح" class="tx"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg><span>امسح</span></button>
   </div>
+  <div id="rbm" class="pop" hidden role="group" aria-label="نوع الممحاة"><button id="rb1">تمسح الخط كله</button><button id="rb2">تمسح جزء بس</button></div>
   <div id="shp" class="pop" hidden role="group" aria-label="الأشكال"><button id="shf" aria-pressed="false">فاضي من جوه</button><div id="shl"></div></div>
   <div id="icn" class="pop" hidden role="group" aria-label="الأيقونات"><input id="icq" type="search" placeholder="دوّر: شمس، كتاب، قلب…" aria-label="دوّر على أيقونة" autocomplete="off"><div id="icl"></div><p id="ic0" hidden>مفيش أيقونة بالاسم ده. جرّب كلمة تانية.</p></div>
   <div id="smenu" class="pop" hidden>
@@ -300,10 +307,10 @@ body:not(.tab):fullscreen #mv,body:not(.tab):fullscreen #mq,body:not(.tab):fulls
   </div>
 </footer>
 
-<script src="vendor/supabase.js?v=3218212d6a55cd"></script>
-<script src="config.js?v=3218212d6a55cd"></script>
-<script src="live.js?v=3218212d6a55cd"></script>
-<script src="icons.js?v=3218212d6a55cd"></script>
-<script src="app.js?v=3218212d6a55cd"></script>
+<script src="vendor/supabase.js?v=5755f8657fab34"></script>
+<script src="config.js?v=5755f8657fab34"></script>
+<script src="live.js?v=5755f8657fab34"></script>
+<script src="icons.js?v=5755f8657fab34"></script>
+<script src="app.js?v=5755f8657fab34"></script>
 </body>
 </html>
