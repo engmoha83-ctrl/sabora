@@ -329,6 +329,7 @@ function gotG(g){
 }
 const VER=8;let oldSaid=false;
 function gotPeers(all){
+  if(all.some(p=>p.presence.v_&&p.presence.v_!==MYV))checkNew(true);          // the other device has another version: look now
   if(!oldSaid&&all.some(p=>(p.presence.ver||(p.sameTab||!p.presence.r?VER:1))>VER)){oldSaid=true;note('فيه تحديث جديد. أعد فتح الصفحة هنا.')}
   if(!oldSaid&&all.some(p=>!p.sameTab&&p.presence.r&&(p.presence.ver||1)<VER)){oldSaid=true;note('الجهاز التاني فاتح نسخة قديمة. أعد فتح الصفحة عليه.')}
   others=all.filter(p=>!p.sameTab&&p.presence.b===B&&B);const ids=new Set(others.map(p=>p.peer));
@@ -1314,12 +1315,12 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden&&B)saveFile
 
 /* ---------- updates ---------- */
 const MYV=new URL(document.currentScript?.src||location.href).searchParams.get('v');let newAt=0;
-async function checkNew(){
-  if(!MYV||document.hidden||Date.now()-newAt<240000)return;newAt=Date.now();
+async function checkNew(now){
+  if(!MYV||document.hidden||Date.now()-newAt<(now===true?8000:45000))return;newAt=Date.now();
   try{const v=(await(await fetch('version.txt?t='+Date.now(),{cache:'no-store'})).text()).trim();if(/^[0-9a-f]{14}$/.test(v)&&v!==MYV)$('upd').hidden=false}catch{}
 }
 $('upd').onclick=async()=>{keep();$('upd').disabled=true;await Promise.race([Promise.all([flush(),saveFiles()]),wait(4000)]);location.reload()};
-setInterval(checkNew,300000);document.addEventListener('visibilitychange',checkNew);setTimeout(checkNew,4000);
+setInterval(checkNew,60000);document.addEventListener('visibilitychange',()=>checkNew(true));addEventListener('focus',()=>checkNew(true));setTimeout(checkNew,4000);
 
 /* ---------- start ---------- */
 layout();tray(hideT);fit();ui();
@@ -1416,7 +1417,7 @@ async function enter(session){
   hear('ink',gotInk);hear('del',m=>gotDel(m.data?.a));hear('have',gotHave);hear('vid',m=>remote(m.data?.a));hear('page',m=>gotG(m.data));hear('say',m=>{if(m.data?.k==='snap')tip('المواقع ويوتيوب لازم أول لقطة ليهم تتاخد من اللابتوب. بعدها هتشتغل من هنا.')});hear('clip',m=>setClip(m.data||{}));hear('scrap',m=>{if(isId(m.data?.i)){lives.delete(m.data.i);redrawTop()}});hear('live',m=>{gotLive(m.data);redrawTop()});
   hear('open',m=>{if(isUuid(m.data?.b)&&m.data.b!==B)(async()=>{if(!lessons.some(l=>l.id===m.data.b))await fetchLessons().catch(()=>{});if(lessons.some(l=>l.id===m.data.b))openBoard(m.data.b,true)})()});
   hear('lessons',()=>fetchLessons().then(()=>{if(!$('panel').hidden)drawLessons();if(B&&!lessons.some(l=>l.id===B)){B=null;const n=room.peers().map(p=>p.presence.b).find(b=>lessons.some(l=>l.id===b))||lessons[0]?.id;if(n)openBoard(n,true)}}).catch(()=>{}));
-  room=r;present({r:role,ver:VER});beHidden();
+  room=r;present({r:role,ver:VER,v_:MYV});beHidden();
   try{upQ=JSON.parse(localStorage.getItem(KEY+'-up-'+uid))||[]}catch{}sendFiles();
   const up=new Promise(ok=>{r.onConn(v=>{link();if(v)ok()});setTimeout(ok,2500)});
   try{await fetchLessons()}catch{try{lessons=JSON.parse(localStorage.getItem(KEY+'-list-'+uid))||[]}catch{lessons=[]}}
