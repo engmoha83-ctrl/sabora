@@ -416,7 +416,7 @@ $('lf').onsubmit=e=>{e.preventDefault();if($('url').value.trim())openLink($('url
 /* a live picture of any open window */
 $('cap').hidden=!navigator.mediaDevices?.getDisplayMedia||/Android|iPhone|iPad/.test(navigator.userAgent);
 $('cap').onclick=async()=>{let st;try{st=await navigator.mediaDevices.getDisplayMedia({video:true,audio:false})}catch{return}
-  const d=addDoc('برنامج مفتوح','scr'),v=document.createElement('video');d.st=st;v.srcObject=st;v.muted=v.autoplay=v.playsInline=true;d.el.append(v);show(docs.length-1);
+  const d=addDoc('برنامج مفتوح','scr'),v=document.createElement('video');d.st=st;v.srcObject=st;v.muted=v.autoplay=v.playsInline=true;d.el.append(v);show(docs.length-1);say('ده عرض للمشاهدة بس. اتحكم في البرنامج من نافذته الأصلية، أو دوس «عوّم السبورة» واشتغل عليه مباشرة.');
   st.getVideoTracks()[0].onended=()=>{const i=docs.indexOf(d);if(i>=0)close(i)}};
 $('file').onchange=e=>{openFiles([...e.target.files]);e.target.value=''};
 const vb=$('vbox');
