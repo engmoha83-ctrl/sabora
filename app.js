@@ -121,22 +121,23 @@ function setG(p){G={...G,...p,t:G.t+1};gDirty=true;room?.emit('page',G);present(
 /* ---------- tools ---------- */
 const marker=c=>`<svg viewBox="0 0 34 56"><path d="M14 3h6l2 9H12z" fill="${c}"/><path d="M9 12h16v8H9z" fill="#9aa5a8"/><path d="M7 20h20v36H7z" fill="#f7f9f9"/><path d="M21 20h6v36h-6z" fill="#cfd6d8"/><path d="M7 27h20v7H7z" fill="${c}"/></svg>`;
 const TOOLS=[['أسود',0,0],['أزرق',0,1],['أحمر',0,2],['أخضر',0,3],['بنفسجي',0,4],['هايلايتر',1,5],['ممحاة',2,0],['مؤشر',3,0]];
-let tool=0,wid=1;
+let tool=0,wid=1,lastInk=0;
+const pick=k=>{tool=k;if(TOOLS[k][1]<2)lastInk=k;ui()};
 $('pens').innerHTML=TOOLS.map(([n,t,c],k)=>`<button data-k="${k}" title="${n}" aria-label="${n}">${
   t===0?marker(COL[c]):
   t===1?`<svg viewBox="0 0 34 56"><path d="M11 2 23 6v8H11z" fill="#ffd21f"/><path d="M7 14h20v7H7z" fill="#3c4a4d"/><path d="M4 21h26v35H4z" fill="#ffd21f"/><path d="M22 21h8v35h-8z" fill="#e0b000"/></svg>`:
   t===2?`<svg viewBox="0 0 34 56"><path d="M3 6h28v14H3z" fill="#4a5a5e"/><path d="M3 20h28v36H3z" fill="#2f7fb8"/><path d="M24 20h7v36h-7z" fill="#22628f"/></svg>`:
   `<svg viewBox="0 0 34 56"><circle cx="17" cy="9" r="8" fill="#ff2a1a55"/><circle cx="17" cy="9" r="4" fill="#ff2a1a"/><path d="M12 18h10v38H12z" fill="#2c383b"/><path d="M14 28h6v7h-6z" fill="#ff5a3c"/></svg>`}</button>`).join('');
 $('wid').innerHTML=[['رفيع',6],['وسط',11],['تخين',18]].map(([n,z],k)=>`<button data-k="${k}" title="${n}" aria-label="خط ${n}"><i style="width:${z}px;height:${z}px"></i></button>`).join('');
-$('pens').onclick=e=>{const b=e.target.closest('button');if(b){tool=+b.dataset.k;ui()}};
+$('pens').onclick=e=>{const b=e.target.closest('button');if(b)pick(+b.dataset.k)};
 $('wid').onclick=e=>{const b=e.target.closest('button');if(b){wid=+b.dataset.k;ui()}};
 $('prev').onclick=()=>G.cur&&setG({cur:G.cur-1});
 $('next').onclick=()=>{if(G.cur<G.cnt-1)setG({cur:G.cur+1});else if(G.cnt<60)setG({cur:G.cnt,cnt:G.cnt+1})};
 $('bg').onclick=()=>setG({bg:(G.bg+1)%3});
 const menu=o=>{$('menu').hidden=!o;$('wipe').setAttribute('aria-expanded',o)};
 $('wipe').onclick=()=>menu($('menu').hidden);$('w0').onclick=()=>menu(false);
-$('w1').onclick=()=>{menu(false);const a=onPage().map(s=>s.i);if(a.length)did({add:delMany(a)})};
-$('w2').onclick=()=>{menu(false);delMany([...S.keys()]);undoS=[];redoS=[];setG({cur:0,cnt:1})};
+$('w1').onclick=()=>{menu(false);const a=onPage().map(s=>s.i);if(a.length)did({add:delMany(a)});if(TOOLS[tool][1]>1)pick(lastInk)};
+$('w2').onclick=()=>{menu(false);delMany([...S.keys()]);undoS=[];redoS=[];setG({cur:0,cnt:1});pick(lastInk)};
 function ui(){
   document.querySelectorAll('#pens button').forEach((b,k)=>b.setAttribute('aria-pressed',k===tool));
   document.querySelectorAll('#wid button').forEach((b,k)=>b.setAttribute('aria-pressed',k===wid));
@@ -147,10 +148,12 @@ function ui(){
 }
 
 /* ---------- pen input ---------- */
-let pid=null,penSeen=false,mode=0,box,rubbed=[];
+let pid=null,penAt=0,touchAt=0,mode=0,box,rubbed=[],movedAt=0;
+const PALM=2500;   // for this long after the pen, a touch is taken for the resting hand
 const at=e=>[Math.round(clamp((e.clientX-box.left)/box.width*W,0,W)),Math.round(clamp((e.clientY-box.top)/box.height*H,0,H)),e.pointerType==='pen'?Math.round(clamp(e.pressure,.02,1)*100):50];
 function addPt(e){const p=at(e),d=mine.d,n=d.length;if(n&&Math.hypot(p[0]-d[n-3],p[1]-d[n-2])<5)return;if(n<18000)d.push(...p)}
-let rubAt=null;
+let rubAt=null,kind_='',missed=0;
+const scrap=()=>{if(mine)room?.emit('scrap',{i:mine.i});mine=null;laser=null;pid=null;redrawTop()};
 function rub(e){  // fills in between two quick moves so nothing is skipped
   const q=at(e),a=rubAt||q,n=Math.ceil(Math.hypot(q[0]-a[0],q[1]-a[1])/40)||1;rubAt=q;
   for(let k=1;k<=n;k++)rubOne(a[0]+(q[0]-a[0])*k/n,a[1]+(q[1]-a[1])*k/n);
@@ -167,10 +170,17 @@ function rubOne(x,y){
 }
 board.addEventListener('pointerdown',e=>{
   menu(false);
-  if(e.pointerType==='pen')penSeen=true;
-  if(pid!==null||(e.pointerType==='mouse'&&e.button)||(e.pointerType==='touch'&&penSeen))return;  // once a pen is used, the palm is ignored
+  if(e.pointerType==='pen')penAt=Date.now();
+  if((e.pointerType==='mouse'&&e.button)||(e.pointerType==='touch'&&Date.now()-penAt<PALM))return;
+  if(pid!==null){
+    if(e.pointerType==='pen'&&kind_==='touch')scrap();              // the hand landed first: drop its mark, the pen writes
+    else if(Date.now()-movedAt>1500)up({pointerId:pid});            // the last stroke never got its end: close it
+    else return;
+  }
+  kind_=e.pointerType;movedAt=Date.now();
   e.preventDefault();pid=e.pointerId;try{board.setPointerCapture(pid)}catch{}
   box=board.getBoundingClientRect();
+  if(TOOLS[tool][1]===2&&!(e.buttons&32)&&!onPage().length)pick(lastInk);   // nothing to erase: write
   const [,t,c]=TOOLS[tool];mode=(e.buttons&32)?2:t;
   if(mode<2){mine={i:rid(),p:G.cur,t:mode,c,w:wid,o:++order,d:[]};addPt(e);sendLive();$('hint').hidden=true}
   else if(mode===2){rubbed=[];rubAt=null;rub(e)}
@@ -178,7 +188,8 @@ board.addEventListener('pointerdown',e=>{
   redrawTop();
 });
 board.addEventListener('pointermove',e=>{
-  if(e.pointerId!==pid)return;
+  if(e.pointerType==='pen')penAt=Date.now();
+  if(e.pointerId!==pid)return;movedAt=Date.now();
   const all=e.getCoalescedEvents?.()||[],ev=all.length?all:[e];
   if(mode<2){ev.forEach(addPt);sendLive()}
   else if(mode===2)rub(e);
@@ -189,11 +200,11 @@ const up=e=>{
   if(e.pointerId!==pid)return;pid=null;
   if(mode<2&&mine){const s=mine;mine=null;
     put(s);sendInk(s);mark([s.i]);base.setTransform(sc,0,0,sc,0,0);ink(base,s);changed();did({del:[s.i]})}
-  else if(mode===2&&rubbed.length)did({add:rubbed});
+  else if(mode===2){if(rubbed.length){did({add:rubbed});missed=0}else if(++missed>1){missed=0;note('الممحاة هي المختارة. اختار لون من تحت عشان تكتب.');setTimeout(()=>{if($('note').textContent.startsWith('الممحاة'))note('')},5000)}}
   else if(mode===3){laser=null;present({pt:null})}
   redrawTop();
 };
-board.addEventListener('pointerup',up);board.addEventListener('pointercancel',up);
+board.addEventListener('pointerup',up);board.addEventListener('lostpointercapture',up);addEventListener('blur',()=>pid!==null&&up({pointerId:pid}));board.addEventListener('pointercancel',up);
 board.addEventListener('contextmenu',e=>e.preventDefault());
 addEventListener('keydown',e=>{
   if((e.ctrlKey||e.metaKey)&&e.code==='KeyZ'){e.preventDefault();$(e.shiftKey?'redo':'undo').click()}
@@ -544,7 +555,7 @@ async function enter(session){
   if(uid)return;uid=session.user.id;gate(false);$('who').textContent='داخل بحساب '+(session.user.email||'');
   const r=makeRoom(sb,uid,()=>B);
   const hear=(t,f)=>r.on(t,f);
-  hear('ink',gotInk);hear('del',m=>gotDel(m.data?.a));hear('have',gotHave);hear('vid',m=>remote(m.data?.a));hear('page',m=>gotG(m.data));hear('live',m=>{gotLive(m.data);redrawTop()});
+  hear('ink',gotInk);hear('del',m=>gotDel(m.data?.a));hear('have',gotHave);hear('vid',m=>remote(m.data?.a));hear('page',m=>gotG(m.data));hear('scrap',m=>{if(isId(m.data?.i)){lives.delete(m.data.i);redrawTop()}});hear('live',m=>{gotLive(m.data);redrawTop()});
   hear('open',m=>{if(isUuid(m.data?.b)&&m.data.b!==B)(async()=>{if(!lessons.some(l=>l.id===m.data.b))await fetchLessons().catch(()=>{});if(lessons.some(l=>l.id===m.data.b))openBoard(m.data.b,true)})()});
   hear('lessons',()=>fetchLessons().then(()=>{if(!$('panel').hidden)drawLessons();if(B&&!lessons.some(l=>l.id===B)){B=null;const n=room.peers().map(p=>p.presence.b).find(b=>lessons.some(l=>l.id===b))||lessons[0]?.id;if(n)openBoard(n,true)}}).catch(()=>{}));
   room=r;present({r:role});beHidden();
