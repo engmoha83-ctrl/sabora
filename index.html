@@ -225,6 +225,7 @@ main>*{min-height:0}
 .pop{position:absolute;bottom:calc(100% + 8px);left:16px;background:#fff;color:var(--ink);border-radius:12px;padding:8px;display:grid;box-shadow:0 8px 24px rgb(0 0 0/.35);z-index:3}
 .pop button{text-align:start;font-size:16px}
 .pop button:hover{background:var(--tray)}
+.pop .sure{background:#b3260c!important;color:#fff!important}
 .pop .red{color:#b3260c;font-weight:500}
 </style>
 <footer id="tray">
@@ -238,6 +239,7 @@ main>*{min-height:0}
     <button class="ic" id="prev" aria-label="الصفحة اللي فاتت" title="الصفحة اللي فاتت"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
     <span id="pg" role="status">1 من 1</span>
     <button class="ic" id="next" aria-label="الصفحة الجاية" title="الصفحة الجاية"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
+    <button id="addp">+ صفحة</button>
   </div>
   <div class="g">
     <button id="bg" title="شكل الورقة">سادة</button>
@@ -253,8 +255,9 @@ main>*{min-height:0}
   </div>
   <input id="picf" type="file" accept="image/*" hidden>
   <div id="menu" class="pop" hidden>
-    <button id="w1">امسح الصفحة دي</button>
-    <button id="w2" class="red">امسح كل الصفحات وابدأ درس جديد</button>
+    <button id="w1">فضّي الصفحة من اللي فيها</button>
+    <button id="w3">احذف الصفحة دي خالص</button>
+    <button id="w2" class="red">امسح كل الصفحات وابدأ من جديد</button>
     <button id="w0">إلغاء</button>
   </div>
 </footer>

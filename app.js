@@ -9,7 +9,11 @@ const rid=()=>Math.random().toString(36).slice(2,9).padEnd(7,'0');
 
 /* ---------- board state ---------- */
 // stroke: {i:id,p:page,t:0 pen|1 highlighter,c:colour,w:width,o:order,d:[x,y,pressure,...]}
-let S=new Map(), dead=new Set(), G={cur:0,cnt:1,bg:0,t:0}, hash=0, order=0;
+// pages: cur = position of the page on screen, l = page ids in order, m = highest id ever used, so a deleted id never comes back
+const MAXP=60,newG=()=>({cur:0,l:[0],m:0,bg:0,t:0});
+const normG=g=>{const n=v=>Number.isInteger(v)&&v>=0&&v<1000;let l=Array.isArray(g?.l)?[...new Set(g.l.filter(n))].slice(0,MAXP):Array.from({length:Math.min(MAXP,Math.max(1,g?.cnt|0))},(_,k)=>k);if(!l.length)l=[0];
+  return{cur:Math.min(l.length-1,Math.max(0,g?.cur|0)),l,m:Math.max(n(g?.m)?g.m:0,...l),bg:Math.min(2,Math.max(0,g?.bg|0)),t:Number.isFinite(g?.t)?g.t:0}};
+let S=new Map(), dead=new Set(), G=newG(), hash=0, order=0;
 const hid=s=>{let h=2166136261;for(let k=0;k<s.length;k++)h=Math.imul(h^s.charCodeAt(k),16777619);return h|0};
 const put=s=>{if(S.has(s.i))return false;S.set(s.i,s);hash^=hid(s.i);order=Math.max(order,s.o);return true};
 const drop=i=>{dead.add(i);if(S.delete(i)){hash^=hid(i);return true}return false};
@@ -38,6 +42,8 @@ async function pull(b){
   if(b!==B)return;
   for(const q of all){if(!isId(q.id))continue;if(q.deleted)drop(q.id);else if(!dead.has(q.id)&&!S.has(q.id)&&Array.isArray(q.data?.d)){const s={...clean({...q.data,i:q.id}),d:q.data.d.map(v=>int(v,0,W))};if(okPic(s))put(s)}}
   const have=new Set(all.map(q=>q.id));for(const i of S.keys())if(!have.has(i))dirty.add(i);
+  const lost=[...new Set([...S.values()].map(s=>s.p))].filter(p=>!G.l.includes(p)).sort((a,b)=>a-b);   // writing whose page is missing from the list gets its page back
+  if(lost.length)setG({l:[...G.l,...lost].slice(0,MAXP),m:Math.max(G.m,...lost)});
   redraw();changed();
 }
 
@@ -72,14 +78,15 @@ function paper(c){
   if(G.bg===1)for(let x=st;x<W;x+=st){c.moveTo(x,0);c.lineTo(x,H)}
   c.stroke();
 }
-const onPage=(p=G.cur)=>[...S.values()].filter(s=>s.p===p&&s!==drag?.s).sort((a,b)=>a.o-b.o||(a.i<b.i?-1:1));
+const pg=()=>G.l[G.cur];
+const onPage=(p=pg())=>[...S.values()].filter(s=>s.p===p&&s!==drag?.s).sort((a,b)=>a.o-b.o||(a.i<b.i?-1:1));
 function paint(c,p){paper(c);onPage(p).forEach(s=>ink(c,s))}
 let qBase=0,qTop=0;
 const redraw=()=>{floatDraw(true);if(!qBase)qBase=requestAnimationFrame(()=>{qBase=0;base.setTransform(sc,0,0,sc,0,0);paint(base);ui()})};
 let mine=null,laser=null;const lives=new Map(),spots=new Map();
 const redrawTop=()=>{floatDraw();if(!qTop)qTop=requestAnimationFrame(()=>{
   qTop=0;top.setTransform(1,0,0,1,0,0);top.clearRect(0,0,top.canvas.width,top.canvas.height);top.setTransform(sc,0,0,sc,0,0);
-  for(const v of lives.values())if(v.s.p===G.cur)ink(top,v.s);
+  for(const v of lives.values())if(v.s.p===pg())ink(top,v.s);
   if(mine)ink(top,mine);
   drawSel(top);
   for(const q of [laser,...spots.values()])if(q){top.fillStyle='#ff2a1a44';top.beginPath();top.arc(q[0],q[1],70,0,7);top.fill();top.fillStyle='#ff2a1a';top.beginPath();top.arc(q[0],q[1],28,0,7);top.fill()}
@@ -88,10 +95,10 @@ const fl={on:false,key:'',at:0,t:0};
 function floatDraw(now){
   if(!fl.on)return;const gap=Date.now()-fl.at;
   if(!now&&gap<35){if(!fl.t)fl.t=setTimeout(()=>{fl.t=0;floatDraw(true)},35-gap);return}
-  fl.at=Date.now();const key=hash+'|'+S.size+'|'+G.cur+'|'+G.bg,c=fl.c,b=fl.b;
+  fl.at=Date.now();const key=hash+'|'+S.size+'|'+pg()+'|'+G.bg,c=fl.c,b=fl.b;
   if(key!==fl.key){fl.key=key;b.setTransform(.5,0,0,.5,0,0);paint(b)}
   c.setTransform(1,0,0,1,0,0);c.drawImage(b.canvas,0,0);c.setTransform(.5,0,0,.5,0,0);
-  for(const v of lives.values())if(v.s.p===G.cur)ink(c,v.s);
+  for(const v of lives.values())if(v.s.p===pg())ink(c,v.s);
   if(mine)ink(c,mine);
   for(const q of [laser,...spots.values()])if(q){c.fillStyle='#ff2a1a44';c.beginPath();c.arc(q[0],q[1],70,0,7);c.fill();c.fillStyle='#ff2a1a';c.beginPath();c.arc(q[0],q[1],28,0,7);c.fill()}
   if(!document.hidden&&!others.some(pen)){c.fillStyle='#ffd21f';c.fillRect(0,H-330,W,330);c.fillStyle='#1c1700';c.font='700 150px Alexandria,Tahoma,sans-serif';c.textAlign='center';c.textBaseline='middle';c.direction='rtl';c.fillText('التابلت مش متوصل',W/2,H-165)}
@@ -117,12 +124,15 @@ function run(op){
   const back=s=>{const n={...s,i:rid()};alias.set(s.i,n.i);return n};
   if(op.add){const a=op.add.map(back);addMany(a);return{del:a.map(s=>s.i)}}
   if(op.swap){const i=now_(op.swap.i),old=S.get(i);if(!old)return op;const n={...op.swap.s,i:rid()};alias.set(i,n.i);if(op.swap.s.i!==i)alias.set(op.swap.s.i,n.i);delMany([i]);addMany([n]);return{swap:{i:n.i,s:old}}}
+  if(op.pdel!==undefined){const at=G.l.indexOf(op.pdel);if(at<0||G.l.length<2)return op;const items=delMany([...S.values()].filter(s=>s.p===op.pdel).map(s=>s.i)),l=G.l.filter(v=>v!==op.pdel);
+    setG({l,cur:G.cur>at||G.cur>=l.length?G.cur-1:G.cur});return{padd:{id:op.pdel,at,items}}}
+  if(op.padd){const{id,at,items}=op.padd;if(G.l.length>=MAXP)return op;const l=G.l.filter(v=>v!==id);l.splice(Math.min(at,l.length),0,id);setG({l,cur:l.indexOf(id)});addMany(items.map(back));return{pdel:id}}
   return{add:delMany(op.del.map(now_))};
 }
 const did=op=>{undoS.push(op);if(undoS.length>200)undoS.shift();redoS=[];ui()};
 $('undo').onclick=()=>{const o=undoS.pop();if(o)redoS.push(run(o));ui()};
 $('redo').onclick=()=>{const o=redoS.pop();if(o)undoS.push(run(o));ui()};
-function setG(p){const was=G.cur;G={...G,...p,t:G.t+1};if(G.cur!==was)choose(null);gDirty=true;room?.emit('page',G);present({g:G});persist();redraw();redrawTop()}
+function setG(p){const was=pg();G={...G,...p,t:G.t+1};if(pg()!==was)choose(null);gDirty=true;room?.emit('page',G);present({g:G});persist();redraw();redrawTop()}
 
 /* ---------- tools ---------- */
 const marker=c=>`<svg viewBox="0 0 34 56"><path d="M14 3h6l2 9H12z" fill="${c}"/><path d="M9 12h16v8H9z" fill="#9aa5a8"/><path d="M7 20h20v36H7z" fill="#f7f9f9"/><path d="M21 20h6v36h-6z" fill="#cfd6d8"/><path d="M7 27h20v7H7z" fill="${c}"/></svg>`;
@@ -139,18 +149,25 @@ $('wid').innerHTML=[['رفيع',6],['وسط',11],['تخين',18]].map(([n,z],k)=
 $('pens').onclick=e=>{const b=e.target.closest('button');if(b)pick(+b.dataset.k)};
 $('wid').onclick=e=>{const b=e.target.closest('button');if(b){wid=+b.dataset.k;ui()}};
 $('prev').onclick=()=>G.cur&&setG({cur:G.cur-1});
-$('next').onclick=()=>{if(G.cur<G.cnt-1)setG({cur:G.cur+1});else if(G.cnt<60)setG({cur:G.cnt,cnt:G.cnt+1})};
+$('next').onclick=()=>G.cur<G.l.length-1&&setG({cur:G.cur+1});
+// a new page goes right after this one
+function addPage(){if(G.l.length>=MAXP){tip('وصلت لآخر عدد صفحات في الدرس. ابدأ درس جديد.');return false}const id=G.m+1,l=[...G.l];l.splice(G.cur+1,0,id);setG({l,m:id,cur:G.cur+1});did({pdel:id});return true}
+$('addp').onclick=addPage;
 $('bg').onclick=()=>setG({bg:(G.bg+1)%3});
-const menu=o=>{$('menu').hidden=!o;$('wipe').setAttribute('aria-expanded',o)};
+const menu=o=>{if(!o)unsure();$('menu').hidden=!o;$('wipe').setAttribute('aria-expanded',o)};
 $('wipe').onclick=()=>{smenu(false);menu($('menu').hidden)};$('w0').onclick=()=>menu(false);
 $('w1').onclick=()=>{menu(false);const a=onPage().map(s=>s.i);if(a.length)did({add:delMany(a)});if(TOOLS[tool][1]>1)pick(lastInk)};
-$('w2').onclick=()=>{menu(false);delMany([...S.keys()]);undoS=[];redoS=[];setG({cur:0,cnt:1});pick(lastInk)};
+$('w3').onclick=()=>{menu(false);const id=pg(),n=G.cur+1;if(G.l.length<2){$('w1').click();tip('دي الصفحة الوحيدة في الدرس، فاتمسح اللي فيها بس.');return}
+  did(run({pdel:id}));if(TOOLS[tool][1]>1)pick(lastInk);tip(`صفحة ${n} اتحذفت. لو غلطة، دوس سهم التراجع.`)};
+let sureT;const unsure=()=>{clearTimeout(sureT);$('w2').classList.remove('sure');$('w2').textContent='امسح كل الصفحات وابدأ من جديد'};
+$('w2').onclick=()=>{if(!$('w2').classList.contains('sure')){$('w2').classList.add('sure');$('w2').textContent='متأكد؟ مفيش رجوع بعدها';sureT=setTimeout(unsure,5000);return}
+  unsure();menu(false);delMany([...S.keys()]);undoS=[];redoS=[];setG({cur:0,l:[G.m+1],m:G.m+1});pick(lastInk)};
 function ui(){
   document.querySelectorAll('#pens button').forEach((b,k)=>b.setAttribute('aria-pressed',k===tool));
   document.querySelectorAll('#wid button').forEach((b,k)=>b.setAttribute('aria-pressed',k===wid));
   $('undo').disabled=!undoS.length;$('redo').disabled=!redoS.length;
-  $('prev').disabled=!G.cur;$('pg').textContent=`${G.cur+1} من ${G.cnt}`;$('bg').textContent=PAPER[G.bg];
-  let any=!!mine||lives.size;if(!any)for(const s of S.values())if(s.p===G.cur){any=true;break}
+  $('prev').disabled=!G.cur;$('pg').textContent=`${G.cur+1} من ${G.l.length}`;$('next').disabled=G.cur>=G.l.length-1;$('bg').textContent=PAPER[G.bg];
+  let any=!!mine||lives.size;if(!any)for(const s of S.values())if(s.p===pg()){any=true;break}
   $('hint').hidden=!!any;
 }
 
@@ -167,7 +184,7 @@ function rub(e){  // fills in between two quick moves so nothing is skipped
 }
 function rubOne(x,y){
   const R=[40,75,130][wid],hit=[];
-  for(const s of S.values()){if(s.p!==G.cur||s.t===2)continue;
+  for(const s of S.values()){if(s.p!==pg()||s.t===2)continue;
     const d=s.d,r=R+(s.t?HW:PW)[s.w]/2;
     for(let k=0;k<d.length;k+=3){
       const ax=d[k],ay=d[k+1],m=k+3<d.length,bx=m?d[k+3]:ax,by=m?d[k+4]:ay,vx=bx-ax,vy=by-ay,q=vx*vx+vy*vy,u=q?clamp(((x-ax)*vx+(y-ay)*vy)/q,0,1):0;
@@ -189,7 +206,7 @@ board.addEventListener('pointerdown',e=>{
   box=board.getBoundingClientRect();
   if(TOOLS[tool][1]===2&&!(e.buttons&32)&&!onPage().some(s=>s.t!==2))pick(lastInk);   // nothing to erase: write
   const [,t,c]=TOOLS[tool];mode=(e.buttons&32)?2:t;
-  if(mode<2){mine={i:rid(),p:G.cur,t:mode,c,w:wid,o:++order,d:[]};addPt(e);sendLive();$('hint').hidden=true}
+  if(mode<2){mine={i:rid(),p:pg(),t:mode,c,w:wid,o:++order,d:[]};addPt(e);sendLive();$('hint').hidden=true}
   else if(mode===2){rubbed=[];rubAt=null;rub(e)}
   else if(mode===4)grabPic(e);
   else{laser=at(e);present({pt:laser})}
@@ -254,7 +271,7 @@ function pump(){
   outT=setTimeout(()=>{outT=0;pump()},90);
 }
 const int=(v,a,b)=>Number.isFinite(v)?clamp(Math.round(v),a,b):a, isId=v=>typeof v==='string'&&/^[a-z0-9]{7}$/.test(v);
-const clean=o=>({i:o.i,p:int(o.p,0,59),t:int(o.t,0,2),c:int(o.c,0,5),w:int(o.w,0,2),o:int(o.o,0,1e9),...(o.t===2?{u:o.u}:{})});
+const clean=o=>({i:o.i,p:int(o.p,0,999),t:int(o.t,0,2),c:int(o.c,0,5),w:int(o.w,0,2),o:int(o.o,0,1e9),...(o.t===2?{u:o.u}:{})});
 const okPic=s=>s.t!==2||(isFile(s.u)&&s.d.length===4&&s.d[2]>0&&s.d[3]>0);
 const parts=new Map();
 function gotInk(m){
@@ -265,7 +282,7 @@ function gotInk(m){
     if(n>1){const q=parts.get(o.i)||[];q[k]=d;parts.set(o.i,q);let have=0;for(let j=0;j<n;j++)if(q[j])have++;if(have<n)continue;parts.delete(o.i);d=q.slice(0,n).flat()}
     d=d.map(v=>int(v,-W,W));if(o.t!==2){d=undelta(d);d.length-=d.length%3}
     const s={...clean(o),d};if(!okPic(s))continue;const last=s.o>order;put(s);lives.delete(s.i);any=true;
-    if(s.p===G.cur){if(last&&!qBase){base.setTransform(sc,0,0,sc,0,0);ink(base,s);floatDraw(true)}else full=true}
+    if(s.p===pg()){if(last&&!qBase){base.setTransform(sc,0,0,sc,0,0);ink(base,s);floatDraw(true)}else full=true}
   }
   if(any){if(full)redraw();else ui();redrawTop();changed()}
 }
@@ -287,9 +304,9 @@ function gotHave(m){
 let others=[];
 function gotG(g){
   if(g&&Number.isFinite(g.t)&&(g.t>G.t||(g.t===G.t&&JSON.stringify(g)>JSON.stringify(G)))){
-    const cnt=int(g.cnt,1,60);if(int(g.cur,0,cnt-1)!==G.cur)choose(null);G={cur:int(g.cur,0,cnt-1),cnt,bg:int(g.bg,0,2),t:g.t};present({g:G});persist();redraw()}
+    const was=pg();G=normG(g);if(pg()!==was)choose(null);present({g:G});persist();redraw()}
 }
-const VER=3;let oldSaid=false;
+const VER=4;let oldSaid=false;
 function gotPeers(all){
   if(!oldSaid&&all.some(p=>(p.presence.ver||(p.sameTab||!p.presence.r?VER:1))>VER)){oldSaid=true;note('فيه تحديث جديد. أعد فتح الصفحة هنا.')}
   if(!oldSaid&&all.some(p=>!p.sameTab&&p.presence.r&&(p.presence.ver||1)<VER)){oldSaid=true;note('الجهاز التاني فاتح نسخة قديمة. أعد فتح الصفحة عليه.')}
@@ -548,8 +565,8 @@ async function putPic(cv){
   imgs.set(u,{pic:await decode(blob),ready:Promise.resolve()});upQ.push(upath(u));upSave();sendFiles();
   // beside or under what is on the page already; a new page only when no useful space is left
   let at_=findSpot(a),from=0;
-  if(!at_){if(G.cnt>=60){note('وصلت لآخر عدد صفحات في الدرس. ابدأ درس جديد.');return false}from=G.cur+1;setG({cur:G.cnt,cnt:G.cnt+1});at_=findSpot(a)}
-  const s={i:rid(),p:G.cur,t:2,c:0,w:0,o:++order,u,d:at_.map(Math.round)};
+  if(!at_){from=G.cur+1;if(!addPage())return false;at_=findSpot(a)}
+  const s={i:rid(),p:pg(),t:2,c:0,w:0,o:++order,u,d:at_.map(Math.round)};
   addMany([s]);did({del:[s.i]});if(TOOLS[tool][1]>1&&TOOLS[tool][1]<4)pick(lastInk);
   tip(from?`صفحة ${from} مليانة، فالصورة نزلت في صفحة ${G.cur+1}. ارجع بالأسهم اللي تحت.`:'الصورة نزلت على السبورة. حرّكها أو كبّرها من أداة «حرّك الصور».');
   return true;
@@ -588,8 +605,8 @@ function dropPic(){
   redraw();redrawTop();
 }
 function drawSel(c){
-  if(drag&&drag.s.p===G.cur)drawPic(c,{...drag.s,d:drag.d});
-  const d=drag?.d||S.get(sel)?.d;if(!d||TOOLS[tool][1]!==4||(!drag&&S.get(sel).p!==G.cur))return;
+  if(drag&&drag.s.p===pg())drawPic(c,{...drag.s,d:drag.d});
+  const d=drag?.d||S.get(sel)?.d;if(!d||TOOLS[tool][1]!==4||(!drag&&S.get(sel).p!==pg()))return;
   c.strokeStyle='#ff5a3c';c.lineWidth=12;c.strokeRect(...d);c.fillStyle='#fff';
   for(const [a,b] of COR){c.beginPath();c.arc(d[0]+a*d[2],d[1]+b*d[3],42,0,7);c.fill();c.stroke()}
 }
@@ -618,7 +635,7 @@ async function pastePic(){
       u=rid()+rid();const pic=await decode(blob);await(await caches.open(IMGC)).put(ckey(u),new Response(blob,{headers:{'content-type':blob.type}}));
       imgs.set(u,{pic,ready:Promise.resolve()});upQ.push(upath(u));upSave();sendFiles();
     }
-    const d=findSpot(c.w/c.h,c.w,c.h)||[(W-c.w)/2,(H-c.h)/2,c.w,c.h],s={i:rid(),p:G.cur,t:2,c:0,w:0,o:++order,u,d:d.map(Math.round)};
+    const d=findSpot(c.w/c.h,c.w,c.h)||[(W-c.w)/2,(H-c.h)/2,c.w,c.h],s={i:rid(),p:pg(),t:2,c:0,w:0,o:++order,u,d:d.map(Math.round)};
     addMany([s]);did({del:[s.i]});pick(TOOLS.findIndex(q=>q[1]===4));choose(s.i);tip('الصورة اتلصقت. اسحبها للمكان اللي عايزه.');
   }catch{tip('ما قدرتش ألصق الصورة. انسخها تاني وجرّب.')}finally{pasting=false}
 }
@@ -699,9 +716,9 @@ function pdfOf(jpgs){   // one 4:3 landscape page for each picture
 const smenu=o=>{$('smenu').hidden=!o;$('save').setAttribute('aria-expanded',o)};
 $('save').hidden=false;$('save').onclick=()=>{menu(false);smenu($('smenu').hidden)};$('s0').onclick=()=>smenu(false);
 const lname=()=>$('ttl').textContent;
-$('s1').onclick=async()=>{smenu(false);give(await toBlob(await pageJpeg(G.cur),'image/png'),`${lname()} - صفحة ${G.cur+1}.png`)};
+$('s1').onclick=async()=>{smenu(false);give(await toBlob(await pageJpeg(pg()),'image/png'),`${lname()} - صفحة ${G.cur+1}.png`)};
 $('s2').onclick=async()=>{smenu(false);note('بيجهّز الملف…');
-  try{const used=new Set([...S.values()].map(s=>s.p)),pages=[...used].filter(p=>p<G.cnt).sort((a,b)=>a-b);if(!pages.length)pages.push(G.cur);
+  try{const used=new Set([...S.values()].map(s=>s.p)),pages=G.l.filter(p=>used.has(p));if(!pages.length)pages.push(pg());
     const j=[];for(const p of pages)j.push(new Uint8Array(await(await toBlob(await pageJpeg(p),'image/jpeg',.9)).arrayBuffer()));
     give(pdfOf(j),lname()+'.pdf');tip(`الملف اتحفظ وفيه ${j.length===1?'صفحة واحدة':j.length===2?'صفحتين':j.length+' صفحات'}.`)}
   catch{note('الملف ما اتحفظش. جرّب تاني.')}};
@@ -839,8 +856,8 @@ async function openBoard(b,quiet){
   if(b===B)return;
   if(B){keep();if(dirty.size||gDirty)await Promise.race([flush(),new Promise(r=>setTimeout(r,2500))])}
   if(filesFor){await Promise.race([saveFiles(),wait(2500)])}clearTimeout(fsT);fsSoon=Infinity;filesFor=null;sig='';closeAll();say('');
-  B=b;S=new Map();dead=new Set();dirty=new Set();gDirty=false;hash=0;order=0;G={cur:0,cnt:1,bg:0,t:0};undoS=[];redoS=[];outQ=[];delQ=[];lives.clear();spots.clear();parts.clear();lists.clear();mine=null;pid=null;diffAt=0;imgs.clear();alias.clear();drag=null;choose(null);
-  try{const z=JSON.parse(localStorage.getItem(lkey(b)));if(z){z.s.forEach(put);dead=new Set(z.x);G=z.g;dirty=new Set(z.q);gDirty=!!z.gq}}catch{}
+  B=b;S=new Map();dead=new Set();dirty=new Set();gDirty=false;hash=0;order=0;G=newG();undoS=[];redoS=[];outQ=[];delQ=[];lives.clear();spots.clear();parts.clear();lists.clear();mine=null;pid=null;diffAt=0;imgs.clear();alias.clear();drag=null;choose(null);
+  try{const z=JSON.parse(localStorage.getItem(lkey(b)));if(z){z.s.forEach(put);dead=new Set(z.x);G=normG(z.g);dirty=new Set(z.q);gDirty=!!z.gq}}catch{}
   const st=lessons.find(l=>l.id===b)?.state;if(st)gotG(st);
   pref('-last-'+uid,b);fl.key='';title();redraw();redrawTop();present({b,h:hash,g:G,r:role});share();
   if(!quiet)room?.emit('open',{b});if(room)gotPeers(room.peers().map(p=>p));
