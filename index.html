@@ -36,7 +36,7 @@ h1{margin:0}
 #status::before{content:"";width:10px;height:10px;border-radius:50%;background:var(--soft);flex:none}
 #status.on{color:var(--on)}#status.on::before{background:var(--acc)}
 #float{background:var(--acc);color:#1b0a05;font-weight:500;font-size:14px}
-#note{position:fixed;top:6px;left:50%;transform:translateX(-50%);z-index:8;margin:0;padding:10px 18px;background:#ffd21f;color:#1c1700;font-size:15px;border-radius:10px;box-shadow:0 6px 18px rgb(0 0 0/.35);width:max-content;max-width:min(560px,calc(100vw - 24px));text-align:center;cursor:pointer}
+#note{pointer-events:none;position:fixed;bottom:84px;left:50%;transform:translateX(-50%);z-index:8;margin:0;padding:10px 18px;background:#ffd21f;color:#1c1700;font-size:15px;border-radius:10px;box-shadow:0 6px 18px rgb(0 0 0/.35);width:max-content;max-width:min(560px,calc(100vw - 24px));text-align:center;cursor:pointer}
 #fv{position:fixed;bottom:0;left:0;width:2px;height:2px;opacity:.01;pointer-events:none}
 body.tab .lap{display:none!important}
 .hb{font-size:14px;background:var(--wall)}
@@ -90,6 +90,7 @@ body:fullscreen header,body:fullscreen #tray,body:fullscreen #note,body:fullscre
     <button data-v="snap" id="rsnap">لقطة</button>
     <span id="rt"></span>
   </div>
+  <button id="snap" class="lap" hidden>لقطة للسبورة</button>
   <button id="float" class="lap" aria-pressed="false">عوّم السبورة</button>
   <button id="keepl" class="lap hb">احفظ الدرس</button>
   <button id="tools" class="lap hb" aria-pressed="false">اخفي الأدوات</button>
@@ -122,8 +123,9 @@ main.solo{grid-template:minmax(0,1fr)/minmax(0,1fr)}
 main.solo #vbox,main.solo #split{display:none}
 main>*{min-height:0}
 #vbox{display:flex;flex-direction:column;background:#06161a;border-radius:10px;overflow:hidden}
-#tabs{display:flex;align-items:center;background:var(--wall2);overflow-x:auto;flex:none}
-#tabs>div{display:flex;align-items:center;flex:0 0 auto;border-radius:8px 8px 0 0}
+#tabs{display:flex;align-items:center;background:var(--wall2);flex:none}
+#tl{display:flex;flex:0 1 auto;min-width:0;overflow-x:auto;scrollbar-width:none}#tl::-webkit-scrollbar{display:none}
+#tl>div{display:flex;align-items:center;flex:0 0 auto;border-radius:8px 8px 0 0}
 #tabs .on{background:#06161a}
 #tabs button{font-size:14px;color:var(--soft);white-space:nowrap}
 #tabs .on button{color:var(--on)}
@@ -135,8 +137,8 @@ main>*{min-height:0}
 #lf button{background:var(--on);color:var(--ink);font-size:14px}
 #add,#add2{flex:none;color:var(--on)!important;font-weight:500}
 #zoom{margin-inline-start:auto;display:flex;flex:none}
-#snap,#rsnap{background:var(--acc);color:#1b0a05!important;font-weight:500;flex:none}
-#snap{min-height:36px;margin-inline:8px;position:sticky;inset-inline-end:8px;z-index:1}
+#snap,#rsnap{background:#ffd21f;color:#1c1700!important;font-weight:500;flex:none}
+#snap{font-size:14px}body:has(main.solo) #snap{display:none}
 #crop{position:absolute;inset:0;top:44px;z-index:4;cursor:crosshair;touch-action:none;background:rgb(6 22 26/.35);overflow:hidden}
 #crop span{position:absolute;top:12px;left:50%;transform:translateX(-50%);background:#ffd21f;color:#1c1700;font-size:15px;padding:8px 14px;border-radius:8px;width:max-content;max-width:calc(100% - 24px);text-align:center;pointer-events:none}
 #cbox{position:absolute;border:3px solid var(--acc);background:rgb(255 255 255/.18);pointer-events:none}
@@ -174,7 +176,7 @@ main>*{min-height:0}
 </style>
 <main id="main">
   <section id="vbox" aria-label="ملفات الدرس">
-    <div id="tabs" hidden><button id="add">+ ملف</button><button id="add2">+ رابط</button><button id="snap">لقطة للسبورة</button><span id="zoom" hidden><button id="zo" aria-label="صغّر">−</button><button id="zi" aria-label="كبّر">+</button></span></div>
+    <div id="tabs" hidden><div id="tl"></div><button id="add">+ ملف</button><button id="add2">+ رابط</button><span id="zoom" hidden><button id="zo" aria-label="صغّر">−</button><button id="zi" aria-label="كبّر">+</button></span></div>
     <p id="msg" role="alert" hidden></p>
     <form id="lf" hidden><input id="url" type="url" inputmode="url" placeholder="الصق الرابط هنا" aria-label="الرابط" autocomplete="off"><button>افتح</button><button type="button" id="lx" aria-label="إلغاء">×</button></form>
     <div id="drop">

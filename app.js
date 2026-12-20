@@ -361,6 +361,9 @@ async function openFiles(fs,hs=[]){
     show(docs.length-1);await fill(d,f);share();
   }
 }
+const seeTab=()=>document.querySelector('#tl .on')?.scrollIntoView({block:'nearest',inline:'nearest'});   // the open file's tab stays in view
+const roTabs=new ResizeObserver(seeTab);roTabs.observe($('tl'));
+$('tl').addEventListener('wheel',e=>{if(e.deltaY&&!e.deltaX){e.preventDefault();$('tl').scrollLeft-=e.deltaY}},{passive:false});
 const media=(d,f,tag)=>{const m=document.createElement(tag);m.src=d.url=URL.createObjectURL(f);d.el.append(m);return m};
 const OPEN={
   vid:(d,f)=>new Promise((ok,no)=>{const v=d.v=media(d,f,'video');v.controls=true;v.playsInline=true;v.onloadedmetadata=ok;v.onerror=no;
@@ -394,10 +397,10 @@ function show(i){
   act=docs.length?clamp(i,0,docs.length-1):-1;const any=act>=0;
   docs.forEach((d,k)=>{d.el.hidden=k!==act;if(k!==act)hush(d)});
   $('drop').hidden=any;$('docs').hidden=$('tabs').hidden=!any;
-  document.querySelectorAll('#tabs>div').forEach(x=>x.remove());
+  $('tl').replaceChildren();$('snap').hidden=!any;
   docs.forEach((d,k)=>{const t=document.createElement('div'),a=document.createElement('button'),x=document.createElement('button');
     t.className=k===act?'on':'';a.className='nm';a.dir='auto';a.textContent=a.title=d.f;a.onclick=()=>show(k);x.className='x';x.textContent='×';x.setAttribute('aria-label','اقفل '+d.f);x.onclick=()=>close(k);
-    t.append(a,x);$('add').before(t)});
+    t.append(a,x);$('tl').append(t);});requestAnimationFrame(seeTab);
   $('zoom').hidden=!any||docs[act].wait||!['pdf','img'].includes(docs[act].k);if(any)settle(docs[act]);share();
 }
 function close(i){const d=docs[i];if(!d)return;d.io?.disconnect();d.ro?.disconnect();d.pdf?.destroy();d.v?.pause();d.st?.getTracks().forEach(t=>t.stop());if(d.url)URL.revokeObjectURL(d.url);d.el.remove();docs.splice(i,1);if(filesFor===B&&!d.link)hdo('delete',d.id).catch(()=>{});show(i<act?act-1:act)}
@@ -459,7 +462,7 @@ const tray=h=>{document.body.classList.toggle('notray',h&&role==='lap');$('tools
 let hideT=pref('tray')==='0';$('tools').onclick=()=>{hideT=!hideT;pref('tray',hideT?'0':'1');tray(hideT)};
 
 /* ---------- floating board ---------- */
-const note=t=>{$('note').textContent=t;$('note').hidden=!t},fv=$('fv');
+let noteT;const note=t=>{clearTimeout(noteT);$('note').textContent=t;$('note').hidden=!t;if(t)noteT=setTimeout(()=>note(''),12000)},fv=$('fv');
 const floatLab=()=>{$('float').textContent=fl.on?'رجّع السبورة':'عوّم السبورة';$('float').setAttribute('aria-pressed',fl.on);beHidden()};
 const beHidden=()=>present({fl:fl.on||document.hidden?1:null});document.addEventListener('visibilitychange',beHidden);
 const dpip=window.documentPictureInPicture;let fw=null;
@@ -694,7 +697,6 @@ function pdfOf(jpgs){   // one 4:3 landscape page for each picture
   add(`trailer\n<</Size ${m}/Root 1 0 R>>\nstartxref\n${x}\n%%EOF`);return new Blob(out,{type:'application/pdf'});
 }
 const smenu=o=>{$('smenu').hidden=!o;$('save').setAttribute('aria-expanded',o)};
-$('note').onclick=()=>note('');
 $('save').hidden=false;$('save').onclick=()=>{menu(false);smenu($('smenu').hidden)};$('s0').onclick=()=>smenu(false);
 const lname=()=>$('ttl').textContent;
 $('s1').onclick=async()=>{smenu(false);give(await toBlob(await pageJpeg(G.cur),'image/png'),`${lname()} - صفحة ${G.cur+1}.png`)};
