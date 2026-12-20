@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>سبورة الشرح</title>
+<meta name="description" content="سبورة شرح: تكتب من التابلت ويظهر على اللابتوب جنب ملفات الدرس.">
+<meta name="theme-color" content="#0c2f37">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alexandria:wght@400;500;700&display=swap">
+<style>
+/* Wall: petrol. Board: white. Tray: aluminium. Accent: coral. */
+:root{color-scheme:dark;--wall:#12404a;--wall2:#0c2f37;--on:#f3f8f8;--soft:#a9c8cc;--tray:#dfe4e5;--tray2:#b4bec0;--ink:#15282c;--acc:#ff5a3c}
+:root[data-theme=dark]{--wall:#0c2a31;--wall2:#071d22;--tray:#c9d0d2;--tray2:#97a3a6}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--wall:#0c2a31;--wall2:#071d22;--tray:#c9d0d2;--tray2:#97a3a6}}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--wall);color:var(--on);font:16px/1.5 Alexandria,Tahoma,sans-serif;display:flex;flex-direction:column;overflow:hidden;-webkit-user-select:none;user-select:none}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;min-height:44px;min-width:44px;padding:0 12px;border-radius:8px}
+button:focus-visible,[tabindex]:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button:disabled{opacity:.35;cursor:default}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;padding:6px 16px;background:var(--wall2)}
+h1{margin:0}
+.seg{display:flex;background:var(--wall);border-radius:10px}
+.seg button{font-size:14px;color:var(--soft)}
+.seg button[aria-pressed=true]{background:var(--on);color:var(--ink);font-weight:500}
+#status{font-size:14px;color:var(--soft);display:flex;align-items:center;gap:8px;margin-inline-end:auto}
+#status::before{content:"";width:10px;height:10px;border-radius:50%;background:var(--soft);flex:none}
+#status.on{color:var(--on)}#status.on::before{background:var(--acc)}
+#float{background:var(--acc);color:#1b0a05;font-weight:500;font-size:14px}
+#note{margin:0;padding:10px 16px;background:#ffd21f;color:#1c1700;font-size:15px}
+#fv{position:fixed;bottom:0;left:0;width:2px;height:2px;opacity:.01;pointer-events:none}
+body.tab .lap{display:none!important}
+.hb{font-size:14px;background:var(--wall)}
+header{position:relative}
+#less{font-size:19px;font-weight:700;display:flex;align-items:center;gap:6px;padding:0 4px;max-width:min(320px,60vw)}
+#ttl{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#less svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round}
+#panel{position:absolute;top:calc(100% + 6px);right:12px;z-index:6;background:#fff;color:var(--ink);border-radius:12px;padding:12px;box-shadow:0 10px 30px rgb(0 0 0/.4);width:min(400px,calc(100vw - 24px));max-height:calc(100vh - 90px);overflow:auto}
+#newl{width:100%;background:var(--acc);color:#1b0a05;font-weight:500}
+#list{list-style:none;margin:10px 0;padding:0}
+#list li{display:flex;align-items:center;gap:4px;border-bottom:1px solid var(--tray);flex-wrap:wrap}
+#list .op{flex:1;text-align:start;padding:6px 8px;line-height:1.35;overflow-wrap:anywhere}
+#list .op small{display:block;color:#5b6d70;font-size:13px}
+#list .on .op{font-weight:700}
+#list .sm{font-size:14px;color:#3c4f53;padding:0 8px}
+#list .sm.red{background:#b3260c;color:#fff}
+#list input{flex:1;font:inherit;min-height:44px;border:2px solid var(--wall);border-radius:8px;padding:0 10px;background:#fff;color:var(--ink)}
+#who{font-size:14px;color:#5b6d70;margin:6px 8px;overflow-wrap:anywhere}
+#out{font-size:14px;color:#b3260c}
+#gate{position:fixed;inset:0;z-index:20;background:var(--wall);display:grid;place-items:center;padding:16px;overflow:auto}
+#gate form{background:#fff;color:var(--ink);width:min(430px,100%);padding:28px 26px 22px;box-shadow:0 0 0 8px var(--tray),0 0 0 9px var(--tray2),0 22px 0 -4px rgb(0 0 0/.22);display:grid;gap:12px}
+#gate h1{font-size:34px;line-height:1.1;font-weight:700}
+#gate h1 svg{display:block;width:150px;height:16px;margin-top:6px}
+#gate p{margin:0;font-size:15px}
+#gate label{font-size:15px;font-weight:500;display:grid;gap:4px}
+#gate input{font:16px Alexandria,Tahoma,sans-serif;min-height:48px;border:2px solid var(--tray2);border-radius:8px;padding:0 12px;background:#fff;color:var(--ink);direction:ltr;text-align:left;width:100%}
+#gate input:focus{outline:3px solid var(--acc);outline-offset:1px}
+#go{background:var(--acc);color:#1b0a05;font-weight:700;min-height:50px}
+#gate .lnk{font-size:15px;color:#0f5c6b;text-decoration:underline;padding:0}
+#gmsg{padding:10px 12px;background:#fff0b8;color:#3a2c00;border-radius:8px}
+#gmsg.bad{background:#ffe0d8;color:#7a1a06}
+body.notray #tray{display:none}
+body:fullscreen header,body:fullscreen #tray,body:fullscreen #note,body:fullscreen #tabs{display:none}
+</style>
+<header>
+  <button id="less" aria-expanded="false"><span id="ttl">سبورة الشرح</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+  <div class="seg" role="group" aria-label="الجهاز ده">
+    <button id="rLap" aria-pressed="true">لابتوب</button><button id="rTab" aria-pressed="false">تابلت</button>
+  </div>
+  <div class="seg lap" role="group" aria-label="شكل الشاشة">
+    <button id="mBoth" aria-pressed="true">ملفات وسبورة</button><button id="mBoard" aria-pressed="false">سبورة بس</button>
+  </div>
+  <div id="status" role="status">بيوصّل…</div>
+  <button id="float" class="lap" aria-pressed="false">عوّم السبورة</button>
+  <button id="tools" class="lap hb" aria-pressed="false">اخفي الأدوات</button>
+  <button id="full" class="hb">شاشة كاملة</button>
+  <section id="panel" hidden aria-label="دروسي">
+    <button id="newl">+ درس جديد</button>
+    <ul id="list"></ul>
+    <p id="who"></p>
+    <button id="out">خروج من الحساب</button>
+  </section>
+</header>
+<div id="gate" hidden>
+  <form id="gf" novalidate>
+    <h1 id="gh">سبورة الشرح<svg viewBox="0 0 150 16" aria-hidden="true"><path d="M147 6C110 2 70 13 3 8" fill="none" stroke="#ff5a3c" stroke-width="5" stroke-linecap="round"/></svg></h1>
+    <p id="gp">ادخل بنفس الحساب على اللابتوب والتابلت، وهيتوصلوا لوحدهم.</p>
+    <label id="le">الإيميل<input id="email" type="email" name="email" autocomplete="username" required></label>
+    <label id="lp">الباسوورد<input id="pass" type="password" name="password" autocomplete="current-password" minlength="8" required></label>
+    <p id="gmsg" role="alert" hidden></p>
+    <button id="go">دخول</button>
+    <button type="button" class="lnk" id="sw">أول مرة؟ اعمل حساب جديد</button>
+    <button type="button" class="lnk" id="fg">نسيت الباسوورد</button>
+  </form>
+</div>
+<p id="note" role="status" hidden></p>
+<video id="fv" muted playsinline aria-hidden="true" tabindex="-1"></video>
+
+<style>
+main{flex:1;min-height:0;display:grid;grid-template:minmax(0,1fr)/minmax(0,var(--a,50fr)) 20px minmax(0,var(--b,50fr));padding:12px}
+main.solo{grid-template:minmax(0,1fr)/minmax(0,1fr)}
+main.solo #vbox,main.solo #split{display:none}
+main>*{min-height:0}
+#vbox{display:flex;flex-direction:column;background:#06161a;border-radius:10px;overflow:hidden}
+#tabs{display:flex;align-items:center;background:var(--wall2);overflow-x:auto;flex:none}
+#tabs>div{display:flex;align-items:center;flex:0 1 auto;border-radius:8px 8px 0 0}
+#tabs .on{background:#06161a}
+#tabs button{font-size:14px;color:var(--soft);white-space:nowrap}
+#tabs .on button{color:var(--on)}
+#tabs .nm{max-width:170px;overflow:hidden;text-overflow:ellipsis}
+#tabs .x{padding:0;min-width:36px}
+.ways{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+#lf{display:flex;gap:6px;padding:8px;background:var(--wall2);flex:none}
+#lf input{flex:1;font:16px Alexandria,Tahoma,sans-serif;min-height:44px;border:0;border-radius:8px;padding:0 12px;direction:ltr;background:#fff;color:var(--ink)}
+#lf button{background:var(--on);color:var(--ink);font-size:14px}
+#add,#add2{flex:none;color:var(--on)!important;font-weight:500}
+#zoom{margin-inline-start:auto;display:flex;flex:none}
+#docs{flex:1;min-height:0;position:relative}
+.doc{position:absolute;inset:0;overflow:auto;outline-offset:-4px!important}
+.doc video,.doc iframe{width:100%;height:100%;border:0;display:block;object-fit:contain;background:#06161a}
+.doc iframe{background:#fff}
+.doc img{width:calc(var(--z,1)*100%);height:calc(var(--z,1)*100%);object-fit:contain;display:block}
+.doc pre{margin:0;min-height:100%;background:#fff;color:#16181d;padding:24px;white-space:pre-wrap;overflow-wrap:anywhere;font:18px/1.7 Alexandria,Tahoma,sans-serif;user-select:text}
+.pdf{direction:ltr}
+.pp{width:calc(var(--z,1)*100%);background:#fff;margin:0 auto 10px}
+.pp canvas{width:100%;height:100%;display:block}
+.load{padding:40px 20px;text-align:center;direction:rtl}
+#drop{flex:1;display:grid;place-content:center;justify-items:center;padding:20px;text-align:center;overflow:auto}
+#drop b{font-size:22px;line-height:1.3;margin-bottom:14px}
+#drop button{background:var(--on);color:var(--ink);font-weight:500}
+#drop p{color:var(--soft);font-size:14px;margin:12px 0 0;max-width:360px}
+#drop p b{font-size:16px;color:var(--on);display:block;margin:14px 0 4px}
+#msg{flex:none;margin:0;padding:10px 14px;background:var(--acc);color:#1b0a05;font-size:14px}
+#vbox.over{outline:3px dashed var(--acc);outline-offset:-8px}
+#split{cursor:col-resize;display:grid;place-items:center;touch-action:none;border-radius:8px}
+#split::before{content:"";width:5px;height:64px;border-radius:3px;background:var(--soft)}
+#stage{position:relative;display:grid;place-items:center;overflow:hidden}
+#board{position:relative;background:#fff;box-shadow:0 0 0 5px var(--tray),0 0 0 6px var(--tray2),0 12px 0 -2px rgb(0 0 0/.22);touch-action:none;cursor:crosshair;-webkit-touch-callout:none}
+#board canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#hint{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:#6b7d80;padding:20px;pointer-events:none}
+@media(max-width:799px){main:not(.solo){grid-template:minmax(0,4fr) 10px minmax(0,6fr)/minmax(0,1fr)}#split{visibility:hidden}}
+</style>
+<main id="main">
+  <section id="vbox" aria-label="ملفات الدرس">
+    <div id="tabs" hidden><button id="add">+ ملف</button><button id="add2">+ رابط</button><span id="zoom" hidden><button id="zo" aria-label="صغّر">−</button><button id="zi" aria-label="كبّر">+</button></span></div>
+    <p id="msg" role="alert" hidden></p>
+    <form id="lf" hidden><input id="url" type="url" inputmode="url" placeholder="الصق الرابط هنا" aria-label="الرابط" autocomplete="off"><button>افتح</button><button type="button" id="lx" aria-label="إلغاء">×</button></form>
+    <div id="drop">
+      <b>افتح ملفات الدرس هنا</b>
+      <div class="ways"><button id="pick">افتح ملف</button><button id="lnk">يوتيوب أو موقع</button><button id="cap" hidden>اعرض برنامج مفتوح</button></div>
+      <p>فيديو، بي دي إف، صفحة ويب، صورة، صوت أو نص</p>
+      <p><b>عايز اللابتوب كله ليك؟</b><span id="how">دوس «عوّم السبورة» فوق. السبورة هتبقى نافذة صغيرة فوق كل البرامج، وافتح وراها أي حاجة.</span></p>
+    </div>
+    <div id="docs" hidden></div>
+    <input id="file" type="file" multiple hidden>
+  </section>
+  <div id="split" role="separator" tabindex="0" aria-label="حجم الفيديو والسبورة" aria-orientation="vertical"></div>
+  <section id="stage" aria-label="السبورة">
+    <div id="board"><canvas id="base"></canvas><canvas id="top"></canvas><div id="hint">اكتب هنا بالقلم أو الصباع أو الماوس</div></div>
+  </section>
+</main>
+
+<style>
+#tray{position:relative;background:var(--tray);color:var(--ink);border-top:4px solid #fff;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:2px 16px;padding:4px 12px 6px;box-shadow:inset 0 -6px 0 var(--tray2)}
+.g{display:flex;align-items:center}
+#pens{align-items:flex-end}
+#pens button{padding:0;width:44px;height:58px;display:grid;place-items:end center;overflow:hidden}
+#pens svg{width:34px;height:56px;transform:translateY(16px);transition:transform .15s}
+#pens button[aria-pressed=true] svg{transform:translateY(0)}
+#pens button[aria-pressed=true]{background:#fff}
+#tray .g button{font-size:14px}
+#tray .ic{padding:0;display:grid;place-items:center}
+#tray .ic svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#wid button{padding:0;display:grid;place-items:center}
+#wid i{border-radius:50%;background:var(--ink)}
+#wid button[aria-pressed=true]{background:#fff}
+#pg{font-size:14px;min-width:54px;text-align:center;font-variant-numeric:tabular-nums}
+#rem{background:var(--wall);color:var(--on);border-radius:10px}
+#rt{font-size:14px;padding-inline:10px;direction:ltr;font-variant-numeric:tabular-nums}
+#menu{position:absolute;bottom:calc(100% + 8px);left:16px;background:#fff;color:var(--ink);border-radius:12px;padding:8px;display:grid;box-shadow:0 8px 24px rgb(0 0 0/.35);z-index:3}
+#menu button{text-align:start;font-size:16px}
+#menu button:hover{background:var(--tray)}
+#menu .red{color:#b3260c;font-weight:500}
+</style>
+<footer id="tray">
+  <div class="g" id="pens" role="group" aria-label="الأدوات"></div>
+  <div class="g" id="wid" role="group" aria-label="سُمك الخط"></div>
+  <div class="g">
+    <button class="ic" id="undo" aria-label="تراجع" title="تراجع"><svg viewBox="0 0 24 24"><path d="M9 6 4 11l5 5M4 11h10a5 5 0 0 1 0 10h-3"/></svg></button>
+    <button class="ic" id="redo" aria-label="إعادة" title="إعادة"><svg viewBox="0 0 24 24"><path d="m15 6 5 5-5 5M20 11H10a5 5 0 0 0 0 10h3"/></svg></button>
+  </div>
+  <div class="g">
+    <button class="ic" id="prev" aria-label="الصفحة اللي فاتت" title="الصفحة اللي فاتت"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
+    <span id="pg" role="status">1 من 1</span>
+    <button class="ic" id="next" aria-label="الصفحة الجاية" title="الصفحة الجاية"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
+  </div>
+  <div class="g">
+    <button id="bg" title="شكل الورقة">سادة</button>
+    <button id="save" hidden>احفظ صورة</button>
+    <button id="wipe" aria-expanded="false">امسح</button>
+  </div>
+  <div class="g" id="rem" hidden role="group" aria-label="التحكم في ملفات اللابتوب">
+    <button data-v="file" id="rf"></button>
+    <button data-v="fwd" class="rv" aria-label="قدّم 10 ثواني">+10 ث</button>
+    <button data-v="toggle" id="rp" class="rv">شغّل</button>
+    <button data-v="back" class="rv" aria-label="رجّع 10 ثواني">−10 ث</button>
+    <button data-v="up" class="rs">اطلع</button>
+    <button data-v="down" class="rs">انزل</button>
+    <span id="rt"></span>
+  </div>
+  <div id="menu" hidden>
+    <button id="w1">امسح الصفحة دي</button>
+    <button id="w2" class="red">امسح كل الصفحات وابدأ درس جديد</button>
+    <button id="w0">إلغاء</button>
+  </div>
+</footer>
+
+<script src="vendor/supabase.js"></script>
+<script src="config.js"></script>
+<script src="live.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
