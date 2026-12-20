@@ -336,7 +336,7 @@ function layout(){
   present({r:role});share();link();
 }
 let docs=[],act=-1;
-const setRole=r=>{role=r;pref('role',r);layout()},setLay=l=>{lay=l;pref('lay',l);layout()};
+const setRole=r=>{role=r;pref('role',r);layout();if(r==='lap'&&B)restore(B,lessons.find(l=>l.id===B)?.files)},setLay=l=>{lay=l;pref('lay',l);layout()};
 $('rLap').onclick=()=>setRole('lap');$('rTab').onclick=()=>setRole('tab');$('mBoth').onclick=()=>setLay('both');$('mBoard').onclick=()=>setLay('board');
 const setSplit=v=>{split=clamp(Math.round(v),25,75);pref('split',split);$('main').style.setProperty('--a',split+'fr');$('main').style.setProperty('--b',100-split+'fr')};
 $('split').onpointerdown=e=>{e.preventDefault();$('split').setPointerCapture(e.pointerId)};
@@ -345,7 +345,7 @@ $('split').onkeydown=e=>{if(e.key==='ArrowLeft')setSplit(split+3);if(e.key==='Ar
 $('full').onclick=()=>{const p=document.body.requestFullscreen?.();p?.catch?.(()=>{$('full').textContent='الشاشة الكاملة مش متاحة هنا'})};
 
 /* ---------- lesson files ---------- */
-const hush=d=>{d.v?.pause();if(d.yt&&!d.yt.p)ytSay(d,'pauseVideo')};
+const hush=d=>{d.v?.pause();if(d.yt&&!d.yt.p&&d.frame)ytSay(d,'pauseVideo')};
 let sayT;const say=t=>{clearTimeout(sayT);$('msg').textContent=t;$('msg').hidden=!t;if(t)sayT=setTimeout(say,12000,'')};
 function kind(f){const n=f.name.toLowerCase(),t=f.type||'';
   if(/^(video|audio)\//.test(t)||/\.(mp4|webm|mov|m4v|mkv|ogv|mp3|wav|m4a)$/.test(n))return'vid';
@@ -353,15 +353,12 @@ function kind(f){const n=f.name.toLowerCase(),t=f.type||'';
   if(/\.x?html?$/.test(n)||t==='text/html')return'html';
   if(t.startsWith('image/'))return'img';
   if(t.startsWith('text/')||/\.(txt|md|csv)$/.test(n))return'txt'}
-async function openFiles(fs){
+async function openFiles(fs,hs=[]){
   say('');
-  for(const f of fs){
+  for(const [n,f] of fs.entries()){
     const k=kind(f);if(!k){say(`«${f.name}» بيتفتح ببرنامجه هو. افتحه عادي على اللابتوب وخلّي السبورة جنبه.`);continue}
-    const d=addDoc(f.name,k);show(docs.length-1);
-    try{await OPEN[k](d,f)}catch(e){
-      const i=docs.indexOf(d);if(i<0)continue;close(i);
-      say(e?.name==='PasswordException'?`«${f.name}» عليه كلمة سر. افتحه ببرنامجه وخلّي السبورة جنبه.`:`ما قدرتش أفتح «${f.name}». افتحه ببرنامجه وخلّي السبورة جنبه.`)}
-    share();
+    const d=addDoc(f.name,k),h=await hs[n];d.byHand=!h;if(h)hdo('put',h,d.id).catch(()=>{d.byHand=true});
+    show(docs.length-1);await fill(d,f);share();
   }
 }
 const media=(d,f,tag)=>{const m=document.createElement(tag);m.src=d.url=URL.createObjectURL(f);d.el.append(m);return m};
@@ -401,25 +398,29 @@ function show(i){
   docs.forEach((d,k)=>{const t=document.createElement('div'),a=document.createElement('button'),x=document.createElement('button');
     t.className=k===act?'on':'';a.className='nm';a.dir='auto';a.textContent=a.title=d.f;a.onclick=()=>show(k);x.className='x';x.textContent='×';x.setAttribute('aria-label','اقفل '+d.f);x.onclick=()=>close(k);
     t.append(a,x);$('add').before(t)});
-  $('zoom').hidden=!any||!['pdf','img'].includes(docs[act].k);share();
+  $('zoom').hidden=!any||docs[act].wait||!['pdf','img'].includes(docs[act].k);if(any)settle(docs[act]);share();
 }
-function close(i){const d=docs[i];if(!d)return;d.io?.disconnect();d.ro?.disconnect();d.pdf?.destroy();d.v?.pause();d.st?.getTracks().forEach(t=>t.stop());if(d.url)URL.revokeObjectURL(d.url);d.el.remove();docs.splice(i,1);show(i<act?act-1:act)}
-const zoom=k=>{const d=docs[act];if(!d)return;const y=d.el.scrollTop/(d.el.scrollHeight||1);d.z=clamp(d.z*k,.5,4);d.el.style.setProperty('--z',d.z);d.el.scrollTop=y*d.el.scrollHeight};
+function close(i){const d=docs[i];if(!d)return;d.io?.disconnect();d.ro?.disconnect();d.pdf?.destroy();d.v?.pause();d.st?.getTracks().forEach(t=>t.stop());if(d.url)URL.revokeObjectURL(d.url);d.el.remove();docs.splice(i,1);if(filesFor===B&&!d.link)hdo('delete',d.id).catch(()=>{});show(i<act?act-1:act)}
+const zoom=k=>{const d=docs[act];if(!d)return;const y=d.el.scrollTop/(d.el.scrollHeight||1);d.z=clamp(d.z*k,.5,4);d.el.style.setProperty('--z',d.z);d.el.scrollTop=y*d.el.scrollHeight;share()};
 $('zi').onclick=()=>zoom(1.25);$('zo').onclick=()=>zoom(.8);
-$('pick').onclick=$('add').onclick=()=>$('file').click();
+$('pick').onclick=$('add').onclick=()=>pickFiles();
 /* links */
-const addDoc=(f,k)=>{const el=document.createElement('div');el.className='doc '+k;el.tabIndex=0;$('docs').append(el);const d={f,k,el,z:1,p:1,n:1};docs.push(d);return d};
+const addDoc=(f,k)=>{const el=document.createElement('div');el.className='doc '+k;el.tabIndex=0;$('docs').append(el);const d={id:rid(),f,k,el,z:1,p:1,n:1};docs.push(d);return d};
 const ytId=u=>{const h=u.hostname.replace(/^(www|m|music)\./,'');const i=h==='youtu.be'?u.pathname.slice(1):h==='youtube.com'?(u.searchParams.get('v')||(u.pathname.match(/^\/(?:shorts|embed|live)\/([^/]+)/)||[])[1]):'';return /^[\w-]{11}$/.test(i||'')?i:''};
 const ytSay=(d,func,args=[])=>d.frame.contentWindow?.postMessage(JSON.stringify({event:'command',func,args}),'https://www.youtube-nocookie.com');
 function openLink(x){
   x=x.trim();if(!/^https?:\/\//i.test(x))x='https://'+x;let u;try{u=new URL(x)}catch{}
   if(!u||!u.hostname.includes('.')){say('الرابط ده مش مظبوط. انسخه من المتصفح والصقه هنا.');return}
-  say('');linkForm(false);const id=ytId(u),d=addDoc(id?'يوتيوب':u.hostname.replace(/^www\./,''),id?'yt':'web'),q=d.frame=document.createElement('iframe');
+  say('');linkForm(false);const id=ytId(u),d=addDoc(id?'يوتيوب':u.hostname.replace(/^www\./,''),id?'yt':'web');d.link=u.href;loadLink(d);show(docs.length-1);
+  if(!id)say('لو الموقع ظهر فاضي يبقى مانع فتحه هنا. افتحه في نافذة عادية ودوس «عوّم السبورة».');
+}
+function loadLink(d){
+  const u=new URL(d.link),id=d.k==='yt'?ytId(u):'',q=d.frame=document.createElement('iframe');
   q.title=d.f;q.allow='autoplay; encrypted-media; fullscreen; picture-in-picture';q.referrerPolicy='strict-origin-when-cross-origin';
-  if(id){d.yt={p:1,t:0,d:0};q.src='https://www.youtube-nocookie.com/embed/'+id+'?enablejsapi=1&rel=0&playsinline=1&origin='+encodeURIComponent(location.origin);
+  if(id){const t=d.want?.t||0;d.want=null;d.yt={p:1,t,d:0};q.src='https://www.youtube-nocookie.com/embed/'+id+'?enablejsapi=1&rel=0&playsinline=1'+(t>3?'&start='+(t-2):'')+'&origin='+encodeURIComponent(location.origin);
     q.onload=()=>q.contentWindow.postMessage(JSON.stringify({event:'listening',id:1}),'https://www.youtube-nocookie.com')}
-  else{q.src=u.protocol==='http:'?u.href.replace('http:','https:'):u.href;say('لو الموقع ظهر فاضي يبقى مانع فتحه هنا. افتحه في نافذة عادية ودوس «عوّم السبورة».')}
-  d.el.append(q);show(docs.length-1);
+  else q.src=u.protocol==='http:'?u.href.replace('http:','https:'):u.href;
+  d.el.replaceChildren(q);
 }
 addEventListener('message',e=>{if(e.origin!=='https://www.youtube-nocookie.com')return;const d=docs.find(q=>q.yt&&q.frame.contentWindow===e.source);if(!d)return;
   let m;try{m=JSON.parse(e.data)}catch{return}const i=m?.info;if(!i||typeof i!=='object')return;const was=d.yt.p;
@@ -436,10 +437,11 @@ $('cap').onclick=async()=>{let st;try{st=await navigator.mediaDevices.getDisplay
 $('file').onchange=e=>{openFiles([...e.target.files]);e.target.value=''};
 const vb=$('vbox');
 vb.ondragover=e=>{e.preventDefault();vb.classList.add('over')};vb.ondragleave=()=>vb.classList.remove('over');
-vb.ondrop=e=>{e.preventDefault();vb.classList.remove('over');openFiles([...e.dataTransfer.files])};
+vb.ondrop=e=>{e.preventDefault();vb.classList.remove('over');const fs=[...e.dataTransfer.files],hs=[...e.dataTransfer.items].filter(q=>q.kind==='file').map(q=>q.getAsFileSystemHandle?.().catch(()=>null));openFiles(fs,hs.length===fs.length?hs:[])};
 let vAt=0;
 function share(){
-  const d=docs[act];if(role!=='lap'||lay!=='both'||!d){present({v:null});return}
+  noteFiles();const d=docs[act];if(role!=='lap'||lay!=='both'||!d){present({v:null});return}
+  if(d.wait){present({v:{k:'wait',i:act,c:docs.length,p:1,t:0,d:0}});return}
   const v=d.v;if(d.yt){present({v:{k:'vid',i:act,c:docs.length,p:d.yt.p,t:d.yt.t|0,d:d.yt.d|0}});return}
   present({v:{k:d.k,i:act,c:docs.length,p:v&&!v.paused?0:1,t:v?v.currentTime|0:d.p,d:v?(Number.isFinite(v.duration)?v.duration|0:0):d.n}});
 }
@@ -604,7 +606,7 @@ async function tabFrame(){
 }
 const paneBox=()=>{const r=$('docs').getBoundingClientRect();return{x:r.left,y:r.top,w:r.width,h:r.height}};
 async function snap(part){   // part: fractions of the pane, or nothing for all of it
-  const d=docs[act];if(!d)return;
+  const d=docs[act];if(!d)return;if(d.wait){tip('افتح الملف على اللابتوب الأول.');return}
   try{
     note('');
     const ls=own(d)?layers(d):await tabFrame(),p=paneBox(),a=part?{x:p.x+part.x*p.w,y:p.y+part.y*p.h,w:part.w*p.w,h:part.h*p.h}:p,c=compose(ls,a);
@@ -656,6 +658,102 @@ $('s2').onclick=async()=>{smenu(false);note('بيجهّز الملف…');
     give(pdfOf(j),lname()+'.pdf');tip(`الملف اتحفظ وفيه ${j.length===1?'صفحة واحدة':j.length===2?'صفحتين':j.length+' صفحات'}.`)}
   catch{note('الملف ما اتحفظش. جرّب تاني.')}};
 
+/* ---------- what is open beside the board, kept with the lesson ---------- */
+// The database gets names, links and positions only. For a file on this computer the browser keeps a pointer to it
+// (a file handle, in IndexedDB on this device), never a copy; it may ask the person again before opening it.
+const HDB=()=>new Promise((ok,no)=>{const q=indexedDB.open('sabora-files',1);q.onupgradeneeded=()=>q.result.createObjectStore('h');q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)});
+const hdo=async(m,...a)=>{const db=await HDB();try{return await new Promise((ok,no)=>{const q=db.transaction('h',m==='get'?'readonly':'readwrite').objectStore('h')[m](...a);q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)})}finally{db.close()}};
+let filesFor=null,sig='',fsT=0,fsSoon=Infinity,fsBusy=false;
+const KINDS=['vid','pdf','html','img','txt','yt','web'];
+const pos=d=>d.want||{p:d.p,z:d.z,t:d.yt?d.yt.t|0:d.v?d.v.currentTime|0:0};
+const filesNow=()=>({a:Math.max(0,docs.slice(0,act+1).filter(d=>d.k!=='scr').length-1),l:docs.filter(d=>d.k!=='scr').slice(0,40).map(d=>({i:d.id,k:d.k,f:d.f.slice(0,180),...(d.link?{u:d.link.slice(0,1500)}:{}),...pos(d)}))});
+const shape=f=>JSON.stringify([f.a,f.l.map(d=>[d.i,d.f,d.p,d.z])]);
+// called whenever something about the open files changes: soon for a real change, now and then for a moving video
+function noteFiles(){
+  if(role!=='lap'||!B||filesFor!==B)return;
+  const s=shape(filesNow()),ms=s!==sig?1500:20000,at=Date.now()+ms;
+  if(at<fsSoon){fsSoon=at;clearTimeout(fsT);fsT=setTimeout(saveFiles,ms)}
+}
+async function saveFiles(){
+  clearTimeout(fsT);fsSoon=Infinity;if(!B||filesFor!==B||!sb||role!=='lap')return true;
+  const b=B,f=filesNow(),l=lessons.find(q=>q.id===b);if(l&&JSON.stringify(l.files||{a:0,l:[]})===JSON.stringify(f)){sig=shape(f);return true}
+  const old=l?.files;if(l)l.files=f;
+  const{error}=await sb.from('sabora_boards').update({files:f}).eq('id',b).then(r=>r,e=>({error:e}));
+  if(error){if(l)l.files=old;fsSoon=Date.now()+8000;fsT=setTimeout(saveFiles,8000);return false}
+  if(b===B)sig=shape(f);return true;
+}
+const closeAll=()=>{while(docs.length)close(docs.length-1)};
+async function restore(b,f){
+  if(filesFor===b||role!=='lap'||b!==B)return;filesFor=null;const l=Array.isArray(f?.l)?f.l.filter(q=>q&&KINDS.includes(q.k)&&typeof q.f==='string'&&isId(q.i)).slice(0,40):[];
+  const mine_=docs.splice(0);                                        // anything opened meanwhile stays, after the saved ones
+  for(const q of l){
+    const d=addDoc(q.f,q.k);d.id=q.i;d.want={p:int(q.p,1,99999),z:clamp(Number(q.z)||1,.5,4),t:int(q.t,0,864000)};
+    if(q.u&&/^https?:\/\//.test(q.u)){d.link=q.u;loadLink(d)}else shut(d);
+  }
+  docs.push(...mine_);filesFor=b;sig=shape({...filesNow(),a:int(f?.a,0,40)});
+  if(docs.length)show(mine_.length?docs.length-1:int(f?.a,0,docs.length-1));
+  await openSaved(false);
+}
+// a saved file that is not open yet: its tab is there, and one press opens all of them
+function shut(d,lost){
+  d.wait=true;d.lost=!!lost;const box=document.createElement('div'),h=document.createElement('b'),p=document.createElement('p');box.className='shut';h.dir='auto';h.textContent=d.f;
+  p.textContent=lost==='gone'?'الملف اتنقل أو اتمسح من مكانه. اختاره من مكانه الجديد.':lost?'الملف ده مش معروف مكانه على الجهاز ده. اختاره مرة واحدة والتطبيق هيفتكره.':'المتصفح محتاج دوسة منك عشان يفتح الملفات من جهازك.';
+  box.append(h,p);
+  if(!lost)box.append(btn('افتح ملفات الدرس','',()=>openSaved(true)));
+  box.append(btn(lost?'اختار الملف':'اختار ملف تاني',lost?'':'lite',()=>replaceFile(d)));
+  d.el.className='doc';d.el.replaceChildren(box);
+}
+let opening=false;
+async function openSaved(ask){
+  if(opening)return;opening=true;
+  try{for(const d of [...docs]){
+    if(!d.wait||d.lost)continue;let h=null;try{h=await hdo('get',d.id)}catch{}
+    if(!docs.includes(d))continue;
+    if(!h?.getFile){shut(d,'unknown');continue}
+    try{let ok=await h.queryPermission?.({mode:'read'})??'granted';if(ok!=='granted'&&ask)ok=await h.requestPermission({mode:'read'});if(ok!=='granted')continue;
+      const f=await h.getFile();if(docs.includes(d))await fill(d,f)}
+    catch(e){if(e?.name==='NotFoundError')shut(d,'gone')}
+  }}finally{opening=false}
+  share();
+}
+async function replaceFile(d){
+  let h=null,f=null;
+  if(window.showOpenFilePicker){try{[h]=await showOpenFilePicker();f=await h.getFile()}catch{return}}
+  else{f=await new Promise(ok=>{const q=document.createElement('input');q.type='file';q.onchange=()=>ok(q.files[0]);q.click()});if(!f)return}
+  const k=kind(f);if(!k){say(`«${f.name}» بيتفتح ببرنامجه هو. افتحه عادي على اللابتوب وخلّي السبورة جنبه.`);return}
+  if(k!==d.k||f.name!==d.f)d.want=null;d.k=k;d.f=f.name;d.byHand=!h;if(h)await hdo('put',h,d.id).catch(()=>{d.byHand=true});
+  if(docs.includes(d)){await fill(d,f);show(docs.indexOf(d))}
+}
+async function fill(d,f){
+  d.wait=d.lost=false;d.el.replaceChildren();d.el.className='doc '+d.k;
+  try{await OPEN[d.k](d,f)}catch(e){const i=docs.indexOf(d);if(i>=0)close(i);
+    say(e?.name==='PasswordException'?`«${d.f}» عليه كلمة سر. افتحه ببرنامجه وخلّي السبورة جنبه.`:`ما قدرتش أفتح «${d.f}». افتحه ببرنامجه وخلّي السبورة جنبه.`);return}
+  settle(d);if(docs[act]===d)show(act);
+}
+// back to the saved page, zoom or second, once the file is on screen
+function settle(d){
+  const w=d.want;if(!w||d.wait||d.el.hidden||d.yt||d.k==='web')return;
+  if(d.k==='pdf'&&!d.pages)return;if(d.k==='vid'&&!(d.v?.readyState>0))return;
+  d.want=null;d.z=w.z;d.el.style.setProperty('--z',w.z);
+  if(d.v&&w.t)d.v.currentTime=Math.min(w.t,Math.max(0,(d.v.duration||w.t)-1));
+  if(d.pages&&w.p>1){d.p=clamp(w.p,1,d.n);requestAnimationFrame(()=>{d.el.scrollTop=d.pages[d.p-1].offsetTop})}
+}
+async function pickFiles(){
+  if(!window.showOpenFilePicker){$('file').click();return}
+  let hs;try{hs=await showOpenFilePicker({multiple:true})}catch(e){if(e?.name!=='AbortError')$('file').click();return}
+  const fs=[];for(const h of hs)fs.push(await h.getFile());openFiles(fs,hs);
+}
+$('keepl').onclick=async()=>{
+  if(!B)return;$('keepl').disabled=true;note('بيحفظ الدرس…');keep();
+  for(let k=0;k<40&&(dirty.size||gDirty||busy);k++){await flush();if(saved==='wait')break;await wait(busy?250:20)}
+  const ok=await saveFiles();await Promise.race([sendFiles(),wait(8000)]);$('keepl').disabled=false;
+  if(!ok||dirty.size||gDirty||upQ.length){note('الدرس محفوظ على الجهاز ده، ولسه ما وصلش لحسابك. هيتحفظ لوحده لما النت يرجع.');return}
+  const l=docs.filter(d=>d.k!=='scr'),n=l.length,hand=l.filter(d=>d.byHand).length,scr=docs.length-n;
+  note('الدرس اتحفظ: الكتابة'+(n?` و${n===1?'ملف أو رابط واحد':n===2?'ملفين أو روابط':n+' من الملفات والروابط'}`:'')+'.'+(hand?' الملفات اللي المتصفح ما يعرفش مكانها هتختارها بإيدك المرة الجاية.':'')+(scr?' البرنامج المعروض مش بيتحفظ.':''));
+  const t=$('note').textContent;setTimeout(()=>{if($('note').textContent===t)note('')},7000);
+};
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&B)saveFiles()});
+
 /* ---------- start ---------- */
 layout();tray(hideT);fit();ui();
 $('float').hidden=!(dpip||document.pictureInPictureEnabled)||/Android|iPhone|iPad/.test(navigator.userAgent);
@@ -665,7 +763,7 @@ const panel=o=>{$('panel').hidden=!o;$('less').setAttribute('aria-expanded',o);i
 $('less').onclick=()=>panel($('panel').hidden);
 document.addEventListener('pointerdown',e=>{if(!$('panel').hidden&&!$('panel').contains(e.target)&&!$('less').contains(e.target))panel(false)});
 const title=()=>{const t=lessons.find(l=>l.id===B)?.title||'سبورة الشرح';$('ttl').textContent=t;document.title=t==='سبورة الشرح'?t:t+' – سبورة الشرح'};
-async function fetchLessons(){const{data,error}=await sb.from('sabora_boards').select('id,title,state,updated_at').order('updated_at',{ascending:false}).limit(500);if(error)throw error;lessons=data;
+async function fetchLessons(){const{data,error}=await sb.from('sabora_boards').select('id,title,state,files,updated_at').order('updated_at',{ascending:false}).limit(500);if(error)throw error;lessons=data;
   try{localStorage.setItem(KEY+'-list-'+uid,JSON.stringify(data))}catch{}title();return data}
 async function listLessons(){drawLessons();try{await fetchLessons();if(!$('list').querySelector('input'))drawLessons()}catch{}}
 const btn=(t,c,f)=>{const b=document.createElement('button');b.type='button';b.textContent=t;b.className=c;b.onclick=f;return b};
@@ -677,25 +775,30 @@ function drawLessons(){
       if(!del.classList.contains('red')){del.classList.add('red');del.textContent='امسح نهائي؟';setTimeout(()=>{del.classList.remove('red');del.textContent='امسح'},4000);return}
       const{error}=await sb.from('sabora_boards').delete().eq('id',l.id);if(error){note('الدرس ما اتمسحش. اتأكد من الإنترنت وجرّب تاني.');return}
       try{localStorage.removeItem(lkey(l.id))}catch{}
+      for(const f of l.files?.l||[])hdo('delete',f.i).catch(()=>{});
       (async()=>{const dir=uid+'/'+l.id;upQ=upQ.filter(q=>!q.startsWith(dir));upSave();const{data}=await sb.storage.from('sabora').list(dir,{limit:1000});if(data?.length)await sb.storage.from('sabora').remove(data.map(f=>dir+'/'+f.name))})().catch(()=>{});
-      lessons=lessons.filter(q=>q!==l);if(l.id===B){B=null;await openBoard(lessons[0]?.id||await newLesson())}room?.emit('lessons');drawLessons()});
+      lessons=lessons.filter(q=>q!==l);if(l.id===B){filesFor=null;B=null;await openBoard(lessons[0]?.id||await newLesson())}room?.emit('lessons');drawLessons()});
     li.append(op,btn('سمّي','sm',()=>{
       const f=document.createElement('input');f.value=l.title;f.maxLength=120;f.setAttribute('aria-label','اسم الدرس');let done=false;
       const ok=async()=>{if(done)return;done=true;const t=f.value.trim();if(t&&t!==l.title){const{error}=await sb.from('sabora_boards').update({title:t}).eq('id',l.id);if(error)note('الاسم ما اتحفظش. اتأكد من الإنترنت وجرّب تاني.');else{l.title=t;title();room?.emit('lessons')}}drawLessons()};
       f.onkeydown=e=>{if(e.key==='Enter')ok();if(e.key==='Escape'){done=true;drawLessons()}};f.onblur=ok;li.replaceChildren(f,btn('تمام','sm',ok));f.focus();f.select()}),del);
     return li}));
 }
-async function newLesson(){const{data,error}=await sb.from('sabora_boards').insert({title:'درس '+new Date().toLocaleDateString('ar-EG',{day:'numeric',month:'long'})}).select('id,title,state,updated_at').single();if(error)throw error;lessons.unshift(data);return data.id}
+async function newLesson(){const{data,error}=await sb.from('sabora_boards').insert({title:'درس '+new Date().toLocaleDateString('ar-EG',{day:'numeric',month:'long'})}).select('id,title,state,files,updated_at').single();if(error)throw error;lessons.unshift(data);return data.id}
 $('newl').onclick=async()=>{try{const id=await newLesson();panel(false);openBoard(id)}catch{note('ما قدرتش أعمل درس جديد. اتأكد من الإنترنت وجرّب تاني.')}};
 // opening a lesson on one device opens it on the others
 async function openBoard(b,quiet){
   if(b===B)return;
   if(B){keep();if(dirty.size||gDirty)await Promise.race([flush(),new Promise(r=>setTimeout(r,2500))])}
+  if(filesFor){await Promise.race([saveFiles(),wait(2500)])}clearTimeout(fsT);fsSoon=Infinity;filesFor=null;sig='';closeAll();say('');
   B=b;S=new Map();dead=new Set();dirty=new Set();gDirty=false;hash=0;order=0;G={cur:0,cnt:1,bg:0,t:0};undoS=[];redoS=[];outQ=[];delQ=[];lives.clear();spots.clear();parts.clear();lists.clear();mine=null;pid=null;diffAt=0;imgs.clear();alias.clear();drag=null;choose(null);
   try{const z=JSON.parse(localStorage.getItem(lkey(b)));if(z){z.s.forEach(put);dead=new Set(z.x);G=z.g;dirty=new Set(z.q);gDirty=!!z.gq}}catch{}
   const st=lessons.find(l=>l.id===b)?.state;if(st)gotG(st);
   pref('-last-'+uid,b);fl.key='';title();redraw();redrawTop();present({b,h:hash,g:G,r:role});share();
   if(!quiet)room?.emit('open',{b});if(room)gotPeers(room.peers().map(p=>p));
+  let fresh=lessons.find(l=>l.id===b)?.files;
+  try{const{data}=await sb.from('sabora_boards').select('state,files').eq('id',b).single();if(data&&b===B){fresh=data.files;gotG(data.state);const l=lessons.find(q=>q.id===b);if(l)l.files=data.files}}catch{}
+  if(b!==B)return;restore(b,fresh);
   try{await pull(b);later(50)}catch{saved='wait';link();setTimeout(()=>B===b&&pull(b).then(()=>{saved='ok';later(50);link()},()=>{}),8000)}
 }
 const isUuid=v=>/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(v||'');
@@ -734,10 +837,10 @@ $('gf').onsubmit=async e=>{
   }catch(x){gmsg(why(x),1)}
   $('go').disabled=false;
 };
-$('out').onclick=async()=>{keep();await Promise.race([flush(),new Promise(r=>setTimeout(r,3000))]);
+$('out').onclick=async()=>{keep();await Promise.race([saveFiles(),wait(3000)]);await Promise.race([flush(),new Promise(r=>setTimeout(r,3000))]);
   await Promise.race([sendFiles(),wait(6000)]);
   if(dirty.size||upQ.length){note('فيه كتابة لسه ما اتحفظتش على الحساب. وصّل الإنترنت وجرّب تاني.');return}
-  room?.close();await sb.auth.signOut({scope:'local'});try{for(const k of Object.keys(localStorage))if(k.startsWith(KEY+'-'+uid)||k===KEY+'-list-'+uid)localStorage.removeItem(k);await caches.delete(IMGC)}catch{}location.reload()};
+  room?.close();await sb.auth.signOut({scope:'local'});try{for(const k of Object.keys(localStorage))if(k.startsWith(KEY+'-'+uid)||k===KEY+'-list-'+uid)localStorage.removeItem(k);await caches.delete(IMGC);indexedDB.deleteDatabase('sabora-files')}catch{}location.reload()};
 
 async function enter(session){
   if(!session){gate(true);return}

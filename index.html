@@ -91,6 +91,7 @@ body:fullscreen header,body:fullscreen #tray,body:fullscreen #note,body:fullscre
     <span id="rt"></span>
   </div>
   <button id="float" class="lap" aria-pressed="false">عوّم السبورة</button>
+  <button id="keepl" class="lap hb">احفظ الدرس</button>
   <button id="tools" class="lap hb" aria-pressed="false">اخفي الأدوات</button>
   <button id="full" class="hb">شاشة كاملة</button>
   <section id="panel" hidden aria-label="دروسي">
@@ -122,11 +123,11 @@ main.solo #vbox,main.solo #split{display:none}
 main>*{min-height:0}
 #vbox{display:flex;flex-direction:column;background:#06161a;border-radius:10px;overflow:hidden}
 #tabs{display:flex;align-items:center;background:var(--wall2);overflow-x:auto;flex:none}
-#tabs>div{display:flex;align-items:center;flex:0 1 auto;border-radius:8px 8px 0 0}
+#tabs>div{display:flex;align-items:center;flex:0 0 auto;border-radius:8px 8px 0 0}
 #tabs .on{background:#06161a}
 #tabs button{font-size:14px;color:var(--soft);white-space:nowrap}
 #tabs .on button{color:var(--on)}
-#tabs .nm{max-width:170px;overflow:hidden;text-overflow:ellipsis}
+#tabs .nm{max-width:170px;min-width:88px;overflow:hidden;text-overflow:ellipsis}
 #tabs .x{padding:0;min-width:36px}
 .ways{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
 #lf{display:flex;gap:6px;padding:8px;background:var(--wall2);flex:none}
@@ -135,12 +136,15 @@ main>*{min-height:0}
 #add,#add2{flex:none;color:var(--on)!important;font-weight:500}
 #zoom{margin-inline-start:auto;display:flex;flex:none}
 #snap,#rsnap{background:var(--acc);color:#1b0a05!important;font-weight:500;flex:none}
-#snap{min-height:36px;margin-inline:8px}
+#snap{min-height:36px;margin-inline:8px;position:sticky;inset-inline-end:8px;z-index:1}
 #crop{position:absolute;inset:0;top:44px;z-index:4;cursor:crosshair;touch-action:none;background:rgb(6 22 26/.35);overflow:hidden}
 #crop span{position:absolute;top:12px;left:50%;transform:translateX(-50%);background:#ffd21f;color:#1c1700;font-size:15px;padding:8px 14px;border-radius:8px;width:max-content;max-width:calc(100% - 24px);text-align:center;pointer-events:none}
 #cbox{position:absolute;border:3px solid var(--acc);background:rgb(255 255 255/.18);pointer-events:none}
 #delp{position:absolute;top:10px;left:10px;z-index:2;background:#b3260c;color:#fff;font-size:14px;cursor:pointer}
 #vbox{position:relative}
+.shut{min-height:100%;display:grid;place-content:center;justify-items:center;gap:12px;padding:24px;text-align:center}
+.shut b{font-size:20px;overflow-wrap:anywhere}.shut p{margin:0;color:var(--soft);font-size:15px;max-width:380px}
+.shut button{background:var(--acc);color:#1b0a05;font-weight:500;padding:0 20px}.shut .lite{background:none;color:var(--soft);font-size:14px;text-decoration:underline}
 #docs{flex:1;min-height:0;position:relative}
 .doc{position:absolute;inset:0;overflow:auto;outline-offset:-4px!important}
 .doc video,.doc iframe{width:100%;height:100%;border:0;display:block;object-fit:contain;background:#06161a}
@@ -234,7 +238,7 @@ main>*{min-height:0}
   <div class="g">
     <button id="bg" title="شكل الورقة">سادة</button>
     <button id="pic">حط صورة</button>
-    <button id="save" hidden aria-expanded="false">احفظ</button>
+    <button id="save" hidden aria-expanded="false">نزّل نسخة</button>
     <button id="wipe" aria-expanded="false">امسح</button>
   </div>
   <div id="smenu" class="pop" hidden>
