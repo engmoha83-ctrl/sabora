@@ -36,7 +36,7 @@ h1{margin:0}
 #status::before{content:"";width:10px;height:10px;border-radius:50%;background:var(--soft);flex:none}
 #status.on{color:var(--on)}#status.on::before{background:var(--acc)}
 #float{background:var(--acc);color:#1b0a05;font-weight:500;font-size:14px}
-#note{margin:0;padding:10px 16px;background:#ffd21f;color:#1c1700;font-size:15px}
+#note{position:fixed;top:6px;left:50%;transform:translateX(-50%);z-index:8;margin:0;padding:10px 18px;background:#ffd21f;color:#1c1700;font-size:15px;border-radius:10px;box-shadow:0 6px 18px rgb(0 0 0/.35);width:max-content;max-width:min(560px,calc(100vw - 24px));text-align:center;cursor:pointer}
 #fv{position:fixed;bottom:0;left:0;width:2px;height:2px;opacity:.01;pointer-events:none}
 body.tab .lap{display:none!important}
 .hb{font-size:14px;background:var(--wall)}
@@ -87,6 +87,7 @@ body:fullscreen header,body:fullscreen #tray,body:fullscreen #note,body:fullscre
     <button data-v="back" class="rv" aria-label="رجّع 10 ثواني">−10 ث</button>
     <button data-v="up" class="rs">اطلع</button>
     <button data-v="down" class="rs">انزل</button>
+    <button data-v="snap" id="rsnap">لقطة</button>
     <span id="rt"></span>
   </div>
   <button id="float" class="lap" aria-pressed="false">عوّم السبورة</button>
@@ -133,6 +134,13 @@ main>*{min-height:0}
 #lf button{background:var(--on);color:var(--ink);font-size:14px}
 #add,#add2{flex:none;color:var(--on)!important;font-weight:500}
 #zoom{margin-inline-start:auto;display:flex;flex:none}
+#snap,#rsnap{background:var(--acc);color:#1b0a05!important;font-weight:500;flex:none}
+#snap{min-height:36px;margin-inline:8px}
+#crop{position:absolute;inset:0;top:44px;z-index:4;cursor:crosshair;touch-action:none;background:rgb(6 22 26/.35);overflow:hidden}
+#crop span{position:absolute;top:12px;left:50%;transform:translateX(-50%);background:#ffd21f;color:#1c1700;font-size:15px;padding:8px 14px;border-radius:8px;width:max-content;max-width:calc(100% - 24px);text-align:center;pointer-events:none}
+#cbox{position:absolute;border:3px solid var(--acc);background:rgb(255 255 255/.18);pointer-events:none}
+#delp{position:absolute;top:10px;left:10px;z-index:2;background:#b3260c;color:#fff;font-size:14px;cursor:pointer}
+#vbox{position:relative}
 #docs{flex:1;min-height:0;position:relative}
 .doc{position:absolute;inset:0;overflow:auto;outline-offset:-4px!important}
 .doc video,.doc iframe{width:100%;height:100%;border:0;display:block;object-fit:contain;background:#06161a}
@@ -160,7 +168,7 @@ main>*{min-height:0}
 </style>
 <main id="main">
   <section id="vbox" aria-label="ملفات الدرس">
-    <div id="tabs" hidden><button id="add">+ ملف</button><button id="add2">+ رابط</button><span id="zoom" hidden><button id="zo" aria-label="صغّر">−</button><button id="zi" aria-label="كبّر">+</button></span></div>
+    <div id="tabs" hidden><button id="add">+ ملف</button><button id="add2">+ رابط</button><button id="snap">لقطة للسبورة</button><span id="zoom" hidden><button id="zo" aria-label="صغّر">−</button><button id="zi" aria-label="كبّر">+</button></span></div>
     <p id="msg" role="alert" hidden></p>
     <form id="lf" hidden><input id="url" type="url" inputmode="url" placeholder="الصق الرابط هنا" aria-label="الرابط" autocomplete="off"><button>افتح</button><button type="button" id="lx" aria-label="إلغاء">×</button></form>
     <div id="drop">
@@ -170,11 +178,12 @@ main>*{min-height:0}
       <p><b>عايز اللابتوب كله ليك؟</b><span id="how">دوس «عوّم السبورة» فوق. السبورة هتبقى نافذة صغيرة فوق كل البرامج، وافتح وراها أي حاجة.</span></p>
     </div>
     <div id="docs" hidden></div>
+    <div id="crop" hidden><span>اسحب حوالين الجزء اللي عايزه، أو دوس مرة واحدة عشان تاخد كله</span><i id="cbox" hidden></i></div>
     <input id="file" type="file" multiple hidden>
   </section>
   <div id="split" role="separator" tabindex="0" aria-label="حجم الفيديو والسبورة" aria-orientation="vertical"></div>
   <section id="stage" aria-label="السبورة">
-    <div id="board"><canvas id="base"></canvas><canvas id="top"></canvas><div id="hint">اكتب هنا بالقلم أو الصباع أو الماوس</div></div>
+    <div id="board"><canvas id="base"></canvas><canvas id="top"></canvas><button id="delp" hidden>امسح الصورة</button><div id="hint">اكتب هنا بالقلم أو الصباع أو الماوس</div></div>
   </section>
 </main>
 
@@ -199,17 +208,16 @@ main>*{min-height:0}
 @media(max-height:520px) and (min-width:560px){
   header{padding:2px 10px;flex-wrap:nowrap;overflow-x:auto}header>*{flex:none}#less{max-width:150px}#panel{position:fixed;top:50px;max-height:calc(100vh - 60px)}main{padding:6px}
   body.tab{display:grid;grid-template:auto minmax(0,1fr)/minmax(0,1fr) auto}
-  body.tab header,body.tab #note{grid-column:1/-1}
-  body.tab:has(#note:not([hidden])){grid-template-rows:auto auto minmax(0,1fr)}
+  body.tab header{grid-column:1/-1}
   body.tab #tray{width:196px;align-content:flex-start;overflow-y:auto;border-top:0;box-shadow:none;padding:4px;gap:0}
   body.tab #tray .g{flex-wrap:wrap;justify-content:center}
   body.tab #pens button{height:46px}body.tab #pens svg{height:44px;transform:translateY(10px)}
-  body.tab #menu{position:fixed;bottom:8px;left:8px}
+  body.tab .pop{position:fixed;bottom:8px;left:8px}
 }
-#menu{position:absolute;bottom:calc(100% + 8px);left:16px;background:#fff;color:var(--ink);border-radius:12px;padding:8px;display:grid;box-shadow:0 8px 24px rgb(0 0 0/.35);z-index:3}
-#menu button{text-align:start;font-size:16px}
-#menu button:hover{background:var(--tray)}
-#menu .red{color:#b3260c;font-weight:500}
+.pop{position:absolute;bottom:calc(100% + 8px);left:16px;background:#fff;color:var(--ink);border-radius:12px;padding:8px;display:grid;box-shadow:0 8px 24px rgb(0 0 0/.35);z-index:3}
+.pop button{text-align:start;font-size:16px}
+.pop button:hover{background:var(--tray)}
+.pop .red{color:#b3260c;font-weight:500}
 </style>
 <footer id="tray">
   <div class="g" id="pens" role="group" aria-label="الأدوات"></div>
@@ -225,10 +233,17 @@ main>*{min-height:0}
   </div>
   <div class="g">
     <button id="bg" title="شكل الورقة">سادة</button>
-    <button id="save" hidden>احفظ صورة</button>
+    <button id="pic">حط صورة</button>
+    <button id="save" hidden aria-expanded="false">احفظ</button>
     <button id="wipe" aria-expanded="false">امسح</button>
   </div>
-  <div id="menu" hidden>
+  <div id="smenu" class="pop" hidden>
+    <button id="s2">بي دي إف بكل الصفحات</button>
+    <button id="s1">صورة للصفحة دي</button>
+    <button id="s0">إلغاء</button>
+  </div>
+  <input id="picf" type="file" accept="image/*" hidden>
+  <div id="menu" class="pop" hidden>
     <button id="w1">امسح الصفحة دي</button>
     <button id="w2" class="red">امسح كل الصفحات وابدأ درس جديد</button>
     <button id="w0">إلغاء</button>
