@@ -521,20 +521,35 @@ async function sendFiles(){
   }
   upBusy=false;
 }
+// the free rectangle on this page that shows a picture of this shape largest (right and top first), on a 100-unit grid
+function findSpot(ratio){
+  const C=100,nx=W/C,ny=H/C,full=Array.from({length:ny},()=>new Uint8Array(nx)),M=50,
+    fill_=(x,y,r,t)=>{for(let b=Math.max(0,Math.floor((y-M)/C));b<Math.min(ny,Math.ceil((t+M)/C));b++)for(let a=Math.max(0,Math.floor((x-M)/C));a<Math.min(nx,Math.ceil((r+M)/C));a++)full[b][a]=1};
+  for(const s of onPage()){if(s.t===2){fill_(s.d[0],s.d[1],s.d[0]+s.d[2],s.d[1]+s.d[3]);continue}
+    for(let k=0;k<s.d.length;k+=3){const e=Math.min(k+3,s.d.length-3);fill_(Math.min(s.d[k],s.d[e]),Math.min(s.d[k+1],s.d[e+1]),Math.max(s.d[k],s.d[e]),Math.max(s.d[k+1],s.d[e+1]))}}
+  const up=new Array(nx).fill(0);let best=null;
+  for(let b=0;b<ny;b++){
+    for(let a=0;a<nx;a++)up[a]=full[b][a]?0:up[a]+1;
+    for(let a=0;a<nx;a++){let h=ny;for(let z=a;z<nx&&up[z];z++){h=Math.min(h,up[z]);
+      const rw=(z-a+1)*C-2*M,rh=h*C-2*M,w=Math.min(2500,rw,Math.min(1650,rh)*ratio);if(w<=0)continue;
+      const x=(z+1)*C-M-w,y=(b+1-h)*C+M,v=Math.round(w/40)*1e6-y*10+x/10;if(!best||v>best.v)best={v,w,x,y}}}
+  }
+  if(!best)return null;const w=best.w,h=w/ratio;
+  return Math.max(w,h)>=1000&&Math.min(w,h)>=Math.min(450,1000*Math.min(ratio,1/ratio))?[best.x,best.y,w,h]:null;
+}
 async function putPic(cv){
   const k=Math.min(1,1900/Math.max(cv.width,cv.height));
   if(k<1){const c=document.createElement('canvas');c.width=Math.round(cv.width*k);c.height=Math.round(cv.height*k);const x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(cv,0,0,c.width,c.height);cv=c}
   const blob=await new Promise(r=>cv.toBlob(r,'image/webp',.9)),u=rid()+rid(),a=cv.width/cv.height;
   try{await(await caches.open(IMGC)).put(ckey(u),new Response(blob,{headers:{'content-type':blob.type}}))}catch{}
   imgs.set(u,{pic:await decode(blob),ready:Promise.resolve()});upQ.push(upath(u));upSave();sendFiles();
-  // under what is already written when there is room, otherwise on a new page; space is always left below for writing
-  let low=0;for(const s of onPage())if(s.t===2)low=Math.max(low,s.d[1]+s.d[3]);else for(let i=1;i<s.d.length;i+=3)low=Math.max(low,s.d[i]);
-  let y=110,maxH=1850;
-  if(low&&H-low>=1250){y=low+90;maxH=(H-y)*.68}
-  else if(low){if(G.cnt>=60){note('وصلت لآخر عدد صفحات في الدرس. ابدأ درس جديد.');return}setG({cur:G.cnt,cnt:G.cnt+1})}
-  let w=Math.min(W-320,maxH*a),h=w/a;
-  const s={i:rid(),p:G.cur,t:2,c:0,w:0,o:++order,u,d:[(W-w)/2,y,w,h].map(Math.round)};
+  // beside or under what is on the page already; a new page only when no useful space is left
+  let at_=findSpot(a),from=0;
+  if(!at_){if(G.cnt>=60){note('وصلت لآخر عدد صفحات في الدرس. ابدأ درس جديد.');return false}from=G.cur+1;setG({cur:G.cnt,cnt:G.cnt+1});at_=findSpot(a)}
+  const s={i:rid(),p:G.cur,t:2,c:0,w:0,o:++order,u,d:at_.map(Math.round)};
   addMany([s]);did({del:[s.i]});if(TOOLS[tool][1]>1&&TOOLS[tool][1]<4)pick(lastInk);
+  tip(from?`صفحة ${from} مليانة، فالصورة نزلت في صفحة ${G.cur+1}. ارجع بالأسهم اللي تحت.`:'الصورة نزلت على السبورة. حرّكها أو كبّرها من أداة «حرّك الصور».');
+  return true;
 }
 async function pasteFile(f){
   if(!f||!/^image\//.test(f.type)){note('اختار صورة.');return}
@@ -611,7 +626,7 @@ async function snap(part){   // part: fractions of the pane, or nothing for all 
     note('');
     const ls=own(d)?layers(d):await tabFrame(),p=paneBox(),a=part?{x:p.x+part.x*p.w,y:p.y+part.y*p.h,w:part.w*p.w,h:part.h*p.h}:p,c=compose(ls,a);
     if(!c){tip('مفيش حاجة ظاهرة آخد لها لقطة. استنى الملف يفتح وجرّب تاني.');return}
-    const was=G.cur;await putPic(c);tip(G.cur!==was?'اللقطة نزلت في صفحة جديدة. اكتب تحتها.':'اللقطة نزلت على السبورة. اكتب تحتها.');
+    await putPic(c);
   }catch(e){
     if(e?.name==='NotAllowedError')tip('اللقطة اتلغت. المتصفح لازم ياخد موافقتك الأول عشان يصوّر المواقع.');
     else if(e?.message==='surface')tip('اختار «هذا التبويب» أو «This tab» من الرسالة، مش نافذة تانية.');
