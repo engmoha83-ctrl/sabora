@@ -121,8 +121,9 @@ body:fullscreen header,body:fullscreen #tray,body:fullscreen #note,body:fullscre
   </form>
 </div>
 <div id="tp" hidden role="dialog" aria-label="كتابة نص على السبورة">
-  <textarea id="tx" rows="2" maxlength="600" dir="auto" placeholder="اكتب هنا…" aria-label="النص" enterkeyhint="done"></textarea>
-  <div id="tm" hidden role="group" aria-label="كسور وجذور"><button type="button" data-k="f">كسر</button><button type="button" data-k="√">جذر</button><button type="button" data-k="^">أس</button></div><div id="tsym" hidden role="group" aria-label="رموز"></div><div id="tr"><span id="tz" role="group" aria-label="الحجم"><button type="button" data-k="0">صغير</button><button type="button" data-k="1">وسط</button><button type="button" data-k="2">كبير</button></span><span id="tc" role="group" aria-label="اللون"></span><button type="button" id="tsb" aria-pressed="false">رموز ∠</button><button type="button" id="tnl">سطر جديد</button><button type="button" id="tno">إلغاء</button><button type="button" id="tok">حط النص</button></div>
+  <div id="te" contenteditable="true" dir="auto" role="textbox" aria-multiline="true" aria-label="النص" data-ph="اكتب هنا…" enterkeyhint="done" spellcheck="false"></div>
+  <textarea id="tx" hidden rows="2" maxlength="600" dir="auto" placeholder="اكتب هنا…" aria-label="النص" enterkeyhint="done"></textarea>
+  <div id="tm" hidden role="group" aria-label="كسور وجذور"><button type="button" data-k="f">كسر</button><button type="button" data-k="√">جذر</button><button type="button" data-k="^">أس</button><button type="button" id="traw" aria-pressed="false" title="الكتابة بالأقواس" aria-label="الكتابة بالأقواس" dir="ltr">{ }</button></div><div id="tsym" hidden role="group" aria-label="رموز"></div><div id="tr"><span id="tz" role="group" aria-label="الحجم"><button type="button" data-k="0">صغير</button><button type="button" data-k="1">وسط</button><button type="button" data-k="2">كبير</button></span><span id="tc" role="group" aria-label="اللون"></span><button type="button" id="tsb" aria-pressed="false">رموز ∠</button><button type="button" id="tnl">سطر جديد</button><button type="button" id="tno">إلغاء</button><button type="button" id="tok">حط النص</button></div>
 </div>
 <div id="xf" hidden role="dialog" aria-label="نسخة هندسية">
   <div id="xt"><button data-k="sim">تشابه</button><button data-k="ref">انعكاس</button><button data-k="rot">دوران</button><button data-k="mov">انتقال</button></div>
@@ -286,6 +287,12 @@ body:not(.tab):fullscreen #mv,body:not(.tab):fullscreen #mq,body:not(.tab):fulls
 .xr{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.xr p{margin:0;flex-basis:100%;font-size:13px}.xr label{display:flex;gap:6px;align-items:center;font-size:15px}.xr input{width:76px;min-height:42px;font:18px Alexandria,Tahoma,sans-serif;text-align:center;border:2px solid var(--tray2);border-radius:8px;background:#fff;color:var(--ink)}#xf .go{background:var(--acc);color:#1b0a05;font-weight:700}#xq{display:flex;gap:4px}#xno{justify-self:end}
 #tm{display:flex;gap:4px;margin-top:6px}#tm button{flex:1;font-size:14px;background:var(--tray);min-height:38px}
 #shp>:not(#shf):not(#shn){grid-column:1/-1}
+#te{font:22px/1.5 Alexandria,Tahoma,sans-serif;border:2px solid var(--tray2);border-radius:8px;padding:8px 12px;min-height:68px;max-height:190px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text;cursor:text}#te:focus-within,#te:focus{border-color:var(--ink);outline:none}
+#te.e::before{content:attr(data-ph);color:#7d898c;pointer-events:none;float:inline-start;height:0}
+.mm{display:inline-flex;vertical-align:middle;margin:0 2px;white-space:nowrap}.ms{outline:none;min-width:20px;min-height:1.25em;line-height:1.25;padding:0 4px;border-radius:4px;text-align:center;cursor:text;display:inline-block;white-space:pre-wrap;user-select:text;-webkit-user-select:text}.ms.e{background:#e3ebec;box-shadow:inset 0 0 0 1px #9db0b3}.ms:focus{background:#fff1cc;box-shadow:inset 0 0 0 2px var(--acc)}
+.mf{flex-direction:column;align-items:stretch;font-size:.88em}.mf>.ms+.ms{margin-top:5px;position:relative}.mf>.ms+.ms::before{content:"";position:absolute;inset-inline:0;top:-4px;border-top:2px solid var(--ink)}.mf{gap:1px}
+.mr{border-top:2px solid var(--ink);margin-inline-start:20px;position:relative;padding-top:2px}.mr::before{content:"";position:absolute;right:100%;top:-2px;bottom:0;width:16px;background:linear-gradient(to bottom right,#0000 calc(50% - 1px),var(--ink) calc(50% - 1px) calc(50% + 1px),#0000 calc(50% + 1px))}.mp{vertical-align:super;font-size:.68em}.mp .ms{min-width:18px}
+#tm #traw{flex:0 0 52px}#tm #traw[aria-pressed=true]{background:var(--ink);color:#fff}
 </style>
 <footer id="tray">
   <div class="g" id="pens" role="group" aria-label="الأدوات"></div>
@@ -328,10 +335,10 @@ body:not(.tab):fullscreen #mv,body:not(.tab):fullscreen #mq,body:not(.tab):fulls
   </div>
 </footer>
 
-<script src="vendor/supabase.js?v=714d4d5ceed892"></script>
-<script src="config.js?v=714d4d5ceed892"></script>
-<script src="live.js?v=714d4d5ceed892"></script>
-<script src="icons.js?v=714d4d5ceed892"></script>
-<script src="app.js?v=714d4d5ceed892"></script>
+<script src="vendor/supabase.js?v=e564a12abaaf41"></script>
+<script src="config.js?v=e564a12abaaf41"></script>
+<script src="live.js?v=e564a12abaaf41"></script>
+<script src="icons.js?v=e564a12abaaf41"></script>
+<script src="app.js?v=e564a12abaaf41"></script>
 </body>
 </html>

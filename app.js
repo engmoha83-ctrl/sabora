@@ -1188,7 +1188,7 @@ function angWith(s,t,c){                            // the same mark with other 
 function openAng(s){
   if(typing)closeText(true);typing={at:mid(s.d),old:s,c:s.c,s:null,fs:0,ang:true};const t=angText(s);
   $('tx').value=t;$('tp').hidden=false;$('tok').textContent='تمام';$('tz').hidden=$('tnl').hidden=true;choose(null);showText();redraw();putPanel();
-  $('tx').focus({preventScroll:true});$('tx').setSelectionRange(0,t.endsWith('°')?t.length-1:t.length);       // typing replaces the number and leaves its °
+  edOpen(t.endsWith('°')?t.length-1:t.length);       // typing replaces the number and leaves its °
 }
 function drawAng(c,s){
   const m=mid(s.d),R=Math.min(s.d[2],s.d[3])/2/(s.m?2:1),a=s.v*RAD,b=(s.v+s.s)*RAD,lw=([12,20,34][s.w]||20)*.7,u=[Math.cos(a),Math.sin(a)],v=[Math.cos(b),Math.sin(b)];
@@ -1398,9 +1398,9 @@ $('xg3').onclick=()=>{const x=num($('xx').value||0),y=num($('xy').value||0);if(!
 /* ---------- symbols for typed text ---------- */
 const SYM='∠ △ ° ⊥ ∥ ≅ ∼ ≡ ≠ ≈ ± × ÷ √ ∛ π θ α β γ Δ ∞ ≤ ≥ ² ³ ½ ⌒ → ↔ ∴ ∵ ∈ ∉ ⊂ ∪ ∩ ∅ □ ○ ′ ″'.split(' ');
 $('tsym').innerHTML=SYM.map(q=>`<button type="button">${q}</button>`).join('');
-$('tsym').onclick=e=>{const b=e.target.closest('button');if(!b)return;const t=$('tx');t.setRangeText(b.textContent,t.selectionStart,t.selectionEnd,'end');showText();t.focus({preventScroll:true})};
-$('tm').onclick=e=>{const b=e.target.closest('button');if(!b)return;const t=$('tx'),a=t.selectionStart,q=t.value.slice(a,t.selectionEnd),k=b.dataset.k,p=k==='f'?'{':k+'{';t.setRangeText(p+q+(k==='f'?'/}':'}'),a,t.selectionEnd,'end');const at_=a+p.length+q.length+(k==='f'&&q?1:0);t.setSelectionRange(at_,at_);showText();t.focus({preventScroll:true})};
-$('tsb').onclick=()=>{const o=$('tsym').hidden;$('tsym').hidden=$('tm').hidden=!o;$('tsb').setAttribute('aria-pressed',o);pref('sym',o?'1':'0');putPanel();$('tx').focus({preventScroll:true})};
+$('tsym').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(!rawMode){edText(b.textContent);return}const t=$('tx');t.setRangeText(b.textContent,t.selectionStart,t.selectionEnd,'end');showText();t.focus({preventScroll:true})};
+$('tm').onclick=e=>{const b=e.target.closest('[data-k]');if(!b)return;if(!rawMode){edPut(b.dataset.k);return}const t=$('tx'),a=t.selectionStart,q=t.value.slice(a,t.selectionEnd),k=b.dataset.k,p=k==='f'?'{':k+'{';t.setRangeText(p+q+(k==='f'?'/}':'}'),a,t.selectionEnd,'end');const at_=a+p.length+q.length+(k==='f'&&q?1:0);t.setSelectionRange(at_,at_);showText();t.focus({preventScroll:true})};
+$('tsb').onclick=()=>{const o=$('tsym').hidden;$('tsym').hidden=$('tm').hidden=!o;$('tsb').setAttribute('aria-pressed',o);pref('sym',o?'1':'0');putPanel();edBack()};
 if(pref('sym')==='1'){$('tsym').hidden=$('tm').hidden=false;$('tsb').setAttribute('aria-pressed',true)}
 
 /* ---------- text typed on the board ---------- */
@@ -1417,26 +1417,39 @@ function mTree(t){
   const go=(a,b,deep)=>{const out=[];let w='';const add=n=>{if(w)out.push(w);w='';out.push(n)};
     for(let i=a;i<b;i++){const op=(t[i]==='√'||t[i]==='^')&&t[i+1]==='{'?t[i]:t[i]==='{'?'f':'',k=op==='f'?i:i+1,e=op?shut.get(k):0;
       if(op&&e&&deep<8&&(op!=='f'||cut_.has(k))){if(op==='f'){const c=cut_.get(k);add({k:'f',a:go(k+1,c,deep+1),d:go(c+1,e,deep+1)})}else add({k:op,a:go(k+1,e,deep+1)});i=e}else w+=t[i]}
-    if(w)out.push(w);return out};
+    if(w)out.push(w);return mPairs(out)};
   mTrees.set(t,r=go(0,t.length,0));return r;
 }
-const mArab=n=>n.some(q=>typeof q==='string'?arab(q):mArab(q.a)||(q.d&&mArab(q.d)));
+function mPairs(l){
+  if(!l.some(q=>typeof q!=='string'))return l;const st=[{a:[]}],top_=()=>st[st.length-1].a,add=q=>{const a=top_();if(typeof q==='string'&&typeof a[a.length-1]==='string')a[a.length-1]+=q;else if(q!=='')a.push(q)};
+  for(const q of l){if(typeof q!=='string'){add(q);continue}
+    for(const t of q.split(/([()\[\]])/)){
+      if(t==='('||t==='[')st.push({l:t,a:[]});
+      else if((t===')'||t===']')&&st.length>1&&st[st.length-1].l===(t===')'?'(':'[')){const g=st.pop();if(g.a.some(v=>typeof v!=='string'))add({k:'(',l:g.l,r:t,a:g.a});else{add(g.l);g.a.forEach(add);add(t)}}
+      else add(t)}}
+  while(st.length>1){const g=st.pop();add(g.l);g.a.forEach(add)}return st[0].a;
+}
+const mLift=(u,f)=>Math.max(f*.42,u-f*.18);
+const mArab=n=>n.some(q=>typeof q==='string'?arab(q):mArab(q.a)||(!!q.d&&mArab(q.d)));
 let mW=500;const mSet=(c,f)=>{c.font=`${mW} ${f}px ${FONT}`};
-function mSize(c,n,f){                              // width, and how far it goes above and below its middle
-  if(Array.isArray(n)){let w=0,u=.6*f,d=.6*f;for(const q of n){const z=mSize(c,q,f);w+=z[0];u=Math.max(u,z[1]);d=Math.max(d,z[2])}return[w,u,d]}
+function mSize(c,n,f,was=.6*f){                              // width, and how far it goes above and below its middle
+  if(Array.isArray(n)){let w=0,u=.6*f,d=.6*f,was=.6*f;for(const q of n){const z=mSize(c,q,f,was);was=z[1];w+=z[0];u=Math.max(u,z[1]);d=Math.max(d,z[2])}return[w,u,d]}
   if(typeof n==='string'){mSet(c,f);return[c.measureText(n).width,.6*f,.6*f]}
   if(n.k==='f'){const a=mSize(c,n.a,f*.8),b=mSize(c,n.d,f*.8);return[Math.max(a[0],b[0],f*.4)+f*.35,a[1]+a[2]+f*.06,b[1]+b[2]+f*.06]}
   if(n.k==='√'){const a=mSize(c,n.a,f*.95);return[a[0]+f*.8,a[1]+f*.14,a[2]]}
-  const a=mSize(c,n.a,f*.62);return[a[0]+f*.05,a[1]+f*.42,Math.max(0,a[2]-f*.42)];
+  if(n.k==='('){const a=mSize(c,n.a,f);return[a[0]+f*.72,a[1]+f*.04,a[2]+f*.04]}
+  const a=mSize(c,n.a,f*.62),v=mLift(was,f);return[a[0]+f*.05,a[1]+v,Math.max(0,a[2]-v)];
 }
-function mDraw(c,n,x,y,f,rtl){                      // x = left edge, y = the middle
-  if(Array.isArray(n)){let p=rtl?x+mSize(c,n,f)[0]:x;for(const q of n){const w=mSize(c,q,f)[0];if(rtl)p-=w;mDraw(c,q,p,y,f,rtl);if(!rtl)p+=w}return}
+function mDraw(c,n,x,y,f,rtl,was=.6*f){                      // x = left edge, y = the middle
+  if(Array.isArray(n)){let p=rtl?x+mSize(c,n,f)[0]:x,was=.6*f;for(const q of n){const z=mSize(c,q,f,was),w=z[0];if(rtl)p-=w;mDraw(c,q,p,y,f,rtl,was);was=z[1];if(!rtl)p+=w}return}
   if(typeof n==='string'){mSet(c,f);c.direction=rtl?'rtl':'ltr';c.textAlign='left';c.textBaseline='middle';c.fillText(n,x,y);return}
   const w=mSize(c,n,f)[0];c.lineWidth=Math.max(3,f*.055);c.lineCap=c.lineJoin='round';
   if(n.k==='f'){const a=mSize(c,n.a,f*.8),b=mSize(c,n.d,f*.8);mDraw(c,n.a,x+(w-a[0])/2,y-f*.03-a[2],f*.8,mArab(n.a));mDraw(c,n.d,x+(w-b[0])/2,y+f*.09+b[1],f*.8,mArab(n.d));c.beginPath();c.moveTo(x+f*.08,y);c.lineTo(x+w-f*.08,y);c.stroke()}
   else if(n.k==='√'){const a=mSize(c,n.a,f*.95),r=mArab(n.a),X=v=>r?x+w-v:x+v,t=y-a[1]-f*.02;mDraw(c,n.a,r?x+f*.1:x+f*.66,y+f*.03,f*.95,r);
     c.beginPath();c.moveTo(X(f*.06),y+f*.12);c.lineTo(X(f*.2),y+f*.02);c.lineTo(X(f*.36),y+a[2]*.85);c.lineTo(X(f*.58),t);c.lineTo(X(w-f*.06),t);c.stroke()}
-  else mDraw(c,n.a,x,y-f*.42,f*.62,mArab(n.a));
+  else if(n.k==='('){const a=mSize(c,n.a,f),t=y-a[1],b=y+a[2],sq=n.l==='[';mDraw(c,n.a,x+f*.36,y,f,rtl);c.lineWidth=Math.max(3,f*.075);
+    for(const [e,i] of[[x+f*.08,x+f*.28],[x+w-f*.08,x+w-f*.28]]){c.beginPath();c.moveTo(i,t);if(sq){c.lineTo(e,t);c.lineTo(e,b)}else c.bezierCurveTo(e-(i-e)*.05,t+(b-t)*.28,e-(i-e)*.05,t+(b-t)*.72,i,b);if(sq)c.lineTo(i,b);c.stroke()}}
+  else mDraw(c,n.a,x,y-mLift(was,f),f*.62,mArab(n.a));
 }
 const lineH=q=>{if(!hasMath(q))return LH;const z=mSize(hit_,mTree(q),100);return Math.max(LH,(z[1]+z[2])/100+.22)};
 const unitsOf=t=>t.split('\n').reduce((n,q)=>n+lineH(q),0);
@@ -1457,7 +1470,7 @@ let tSize=1;
 function openText(at_,old){
   if(typing)closeText(true);
   typing={at:at_,old:old||null,c:old?old.c:shCol,s:null,fs:old?old.d[3]/unitsOf(old.x):FS[tSize]};
-  $('tx').value=old?old.x:'';$('tp').hidden=false;$('tz').hidden=$('tnl').hidden=false;$('tok').textContent=old?'تمام':'حط النص';if(old)choose(null);showText();redraw();putPanel();$('tx').focus({preventScroll:true});$('tx').select();
+  $('tx').value=old?old.x:'';$('tp').hidden=false;$('tz').hidden=$('tnl').hidden=false;$('tok').textContent=old?'تمام':'حط النص';if(old)choose(null);showText();redraw();putPanel();edOpen($('tx').value.length);
 }
 // the panel keeps off the words: under them when they are high on the screen (above the tablet's keyboard), else at the top
 function putPanel(){
@@ -1477,7 +1490,7 @@ function showText(){
   redrawTop();
 }
 function closeText(keep_){
-  const q=typing;if(!q)return;typing=null;$('tp').hidden=true;$('tx').blur();
+  const q=typing;if(!q)return;typing=null;$('tp').hidden=true;$('tx').blur();document.activeElement?.closest?.('#te')&&document.activeElement.blur();
   if(q.ang){const o=q.old,n=q.s;if(S.has(o.i)){if(keep_&&!n)did({add:delMany([o.i])});else if(keep_&&n&&(n.x!==o.x||n.c!==o.c||(n.m||0)!==(o.m||0)))change(o,{x:n.x,c:n.c,m:n.m,d:n.d});else choose(o.i)}redraw();redrawTop();return}
   if(keep_){
     if(q.old&&S.has(q.old.i)){if(!q.s)did({add:delMany([q.old.i])});else if(q.s.x!==q.old.x||q.s.c!==q.old.c||Math.abs(q.s.d[3]-q.old.d[3])>2)change(q.old,{x:q.s.x,c:q.s.c,d:q.s.d});else choose(q.old.i)}
@@ -1488,11 +1501,11 @@ function closeText(keep_){
 $('tx').oninput=showText;
 $('tx').onkeydown=e=>{e.stopPropagation();if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();closeText(true)}else if(e.key==='Escape'){e.preventDefault();closeText(false)}};
 $('tok').onclick=()=>closeText(true);$('tno').onclick=()=>closeText(false);
-$('tnl').onclick=()=>{const t=$('tx');t.setRangeText('\n',t.selectionStart,t.selectionEnd,'end');showText();t.focus()};
+$('tnl').onclick=()=>{if(!rawMode){edLine();return}const t=$('tx');t.setRangeText('\n',t.selectionStart,t.selectionEnd,'end');showText();t.focus()};
 $('tz').onclick=e=>{const b=e.target.closest('button');if(b&&typing){tSize=+b.dataset.k;typing.fs=FS[tSize];showText()}};
 $('tc').innerHTML=COL.slice(0,5).map((c,k)=>`<button type="button" data-k="${k}" aria-label="${TOOLS[k][0]}"><i style="background:${c}"></i></button>`).join('');
 $('tc').onclick=e=>{const b=e.target.closest('button');if(b&&typing){shCol=typing.c=+b.dataset.k;showText()}};
-$('tp').addEventListener('pointerdown',e=>{if(e.target!==$('tx'))e.preventDefault()});        // the keyboard stays open while its buttons are used
+$('tp').addEventListener('pointerdown',e=>{if(!e.target.closest('#tx,#te'))e.preventDefault()});        // the keyboard stays open while its buttons are used
 $('txb').onclick=()=>{pops();menu(false);smenu(false);if(tool===TEXT){pick(lastInk);return}shCol=inkCol();pick(TEXT);tip('دوس على المكان اللي عايز تكتب فيه.')};
 const editIt=s=>hasVal(s)?openAng(s):openText(null,s);
 $('ped').onclick=()=>{const s=S.get(sel);if(s?.t===4||hasVal(s))editIt(s)};
@@ -1505,6 +1518,94 @@ for(const [g,n] of MKS){const b=btn('','',()=>{kindNow=g;if(tool!==SHAPE)shCol=i
 setSnap(pref('snap')!=='0');$('shn').onclick=()=>setSnap(!snapOn);
 for(const [g,n,a] of[['c-1','دايرة بالبرجل',[0,360]],['c-2','قوس بالبرجل',[200,140]]]){const b=btn('','',()=>{kindNow=g;if(tool!==SHAPE)shCol=inkCol();pops();pick(SHAPE);tip(g==='c-1'?'حط القلم على المركز، واسحب لحد نص القطر اللي عايزه.':'حط القلم على المركز واسحب لحد أول القوس. وبعدها اسحب تاني عشان ترسمه.')});b.title=n;b.setAttribute('aria-label',n);b.dataset.g=g;
   const c=document.createElement('canvas');c.width=c.height=88;const x=c.getContext('2d');x.scale(.088,.088);const y=g==='c-1'?500:680;drawComp(x,{c:0,w:2,f:0,v:a[0],s:a[1],d:[500-370,y-370,740,740]});x.lineWidth=20;x.setLineDash([50,40]);x.beginPath();x.moveTo(500,y);x.lineTo(500+370*Math.cos(-.6),y+370*Math.sin(-.6));x.stroke();b.append(c);$('shl').append(b)}
+/* ---------- the writing box with places to fill: fractions, roots and powers look as they will on the board ---------- */
+// #tx always holds the plain form ({a/b}, √{a}, ^{a}); #te shows it. The first way of writing stays behind the {} button
+const ZW='\u200b',bare=t=>t.replace(/\u200b/g,'').replace(/\u00a0/g,' ');let rawMode=false;
+const isM=n=>n?.nodeType===1&&n.dataset.m,slots=m=>[...m.querySelectorAll('.ms')].filter(q=>q.parentElement===m);
+function edSer(h){
+  let r='';for(const n of h.childNodes){
+    if(n.nodeType===3)r+=bare(n.data);else if(n.nodeName==='BR')r+='\n';
+    else if(isM(n)){const p=slots(n).map(q=>edSer(q).replace(/\n/g,' ')).map(q=>q.trim()?q:'');r+=n.dataset.m==='f'?`{${p[0]}/${p[1]}}`:`${n.dataset.m}{${p[0]}}`}
+    else r+=(n.nodeName==='DIV'&&r?'\n':'')+edSer(n)}
+  return r;
+}
+const typed=t=>t.replace(/[{}]/g,'');               // what is typed inside a place
+function mNode(k,parts=[]){
+  const m=document.createElement('span');m.className='mm m'+(k==='f'?'f':k==='^'?'p':'r');m.contentEditable='false';m.dataset.m=k;
+  for(let i=0;i<(k==='f'?2:1);i++){const q=document.createElement('span');q.className='ms';q.contentEditable='true';q.dir='auto';q.setAttribute('role','textbox');q.setAttribute('aria-label',k==='f'?(i?'المقام':'البسط'):k==='^'?'الأس':'تحت الجذر');q.enterKeyHint='next';if(parts[i])q.append(...[].concat(parts[i]));m.append(q)}
+  return m;
+}
+const edNodes=n=>n.flatMap(q=>typeof q==='string'?q.split('\n').flatMap((t,k)=>k?[document.createElement('br'),t]:[t]).filter(t=>t!=='').map(t=>typeof t==='string'?document.createTextNode(t):t):q.k==='('?[document.createTextNode(q.l),...edNodes(q.a),document.createTextNode(q.r)]:[document.createTextNode(ZW),mNode(q.k,[edNodes(q.a),...(q.d?[edNodes(q.d)]:[])]),document.createTextNode(ZW)]);
+function edLook(){for(const q of [$('te'),...$('te').querySelectorAll('.ms')]){const e=!q.querySelector('.mm')&&bare(q.textContent)==='';if(e&&q.childNodes.length&&q!==document.activeElement)q.replaceChildren();q.classList.toggle('e',e)}}
+const edSync=()=>{$('tx').value=edSer($('te'));edLook();showText()};
+const edFill=()=>{$('te').replaceChildren(...edNodes(mTree($('tx').value)));edLook()};
+const edHost=()=>{const a=document.activeElement;return a&&$('te').contains(a)?a:null};
+function caret(h,node,off){                         // put the caret in place h; without a node: at its end (or start when off is 0)
+  if(document.activeElement!==h)h.focus({preventScroll:true});const r=document.createRange(),s=getSelection();
+  if(node)r.setStart(node,off);else{r.selectNodeContents(h);r.collapse(off===0)}r.collapse(true);s.removeAllRanges();s.addRange(r);
+}
+const upHost=m=>m.parentElement.closest('.ms')||$('te');
+function outOf(m,fwd){                              // the caret goes just outside m
+  const h=upHost(m);let t=fwd?m.nextSibling:m.previousSibling;if(t?.nodeType!==3||(fwd?t.data[0]!==ZW:t.data[t.data.length-1]!==ZW)){t=document.createTextNode(ZW);fwd?m.after(t):m.before(t)}
+  caret(h,t,fwd?1:t.data.length-1);
+}
+function beside(h,fwd){                             // what the caret touches: 'edge' of the place, a fraction/root/power, or null
+  const s=getSelection();if(!s.rangeCount||!s.isCollapsed)return null;let n=s.anchorNode,o=s.anchorOffset;if(!h.contains(n))return null;
+  if(n.nodeType===3){if(bare(fwd?n.data.slice(o):n.data.slice(0,o)))return null;n=fwd?n.nextSibling:n.previousSibling}
+  else n=fwd?n.childNodes[o]:n.childNodes[o-1];
+  while(n&&n.nodeType===3&&!bare(n.data))n=fwd?n.nextSibling:n.previousSibling;
+  if(!n||(fwd&&n.nodeName==='BR'&&!n.nextSibling&&h!==$('te')))return'edge';return isM(n)?n:null;
+}
+function step(h,fwd){                               // true when the move was handled here
+  const b=beside(h,fwd);if(!b)return false;
+  if(b!=='edge'){const q=slots(b);caret(fwd?q[0]:q[q.length-1],null,fwd?0:1);return true}
+  if(h===$('te'))return false;const m=h.parentElement,q=slots(m),k=q.indexOf(h)+(fwd?1:-1);if(q[k])caret(q[k],null,fwd?0:1);else outOf(m,fwd);return true;
+}
+function rubBack(h){                                // backspace beside or inside a structure
+  const b=beside(h,false);if(!b)return false;
+  if(b==='edge'){if(h===$('te'))return false;const m=h.parentElement;
+    if(!bare(m.textContent)&&!m.querySelector('.ms .mm')){outOf(m,true);m.remove();edSync()}else step(h,false);return true}
+  const q=slots(b);if(!bare(b.textContent)&&!b.querySelector('.ms .mm')){outOf(b,true);b.remove();edSync()}else caret(q[q.length-1],null,1);return true;
+}
+function edPut(k){                                  // a new fraction, root or power; what was selected goes inside it
+  let h=edHost();if(!h){caret($('te'));h=$('te')}const s=getSelection(),r=s.rangeCount&&h.contains(s.anchorNode)?s.getRangeAt(0):null;if(!r){caret(h);return edPut(k)}
+  const f=r.extractContents();for(const q of f.querySelectorAll('br'))q.remove();const had=bare(f.textContent)!=='',m=mNode(k,had?[[...f.childNodes]]:[]);
+  r.insertNode(m);if(m.nextSibling?.nodeType!==3||m.nextSibling.data[0]!==ZW)m.after(ZW);if(m.previousSibling?.nodeType!==3||!m.previousSibling.data)m.before(ZW);
+  const q=slots(m);caret(had&&q[1]?q[1]:q[0]);edSync();
+}
+function edText(t){const h=edHost();if(!h)caret($('te'));document.execCommand('insertText',false,h&&h!==$('te')?typed(t):t);edSync()}
+function edLine(){const h=edHost();if(h&&h!==$('te')){let m=h.parentElement;while(upHost(m)!==$('te'))m=upHost(m).parentElement;outOf(m,true)}else if(!h)caret($('te'));
+  const r=getSelection().getRangeAt(0),b=document.createElement('br');r.deleteContents();r.insertNode(b);let t=b.nextSibling;if(!t||(t.nodeType===3&&!t.data)){t=document.createTextNode(ZW);b.after(t)}caret($('te'),t.nodeType===3?t:$('te'),t.nodeType===3?(t.data[0]===ZW?1:0):[...$('te').childNodes].indexOf(t));edSync()}
+function edNext(h){if(h===$('te'))closeText(true);else step_(h)}
+const step_=h=>{const m=h.parentElement,q=slots(m),k=q.indexOf(h);if(q[k+1])caret(q[k+1]);else outOf(m,true)};
+function edOpen(sel){                               // sel: how many letters from the start are selected
+  if(rawMode){$('tx').focus({preventScroll:true});$('tx').setSelectionRange(0,sel);return}
+  edFill();const e=$('te');caret(e);const f=e.firstChild;if(sel&&f){const r=document.createRange();if(e.childNodes.length===1&&f.nodeType===3){r.setStart(f,0);r.setEnd(f,Math.min(sel,f.data.length))}else r.selectNodeContents(e);const s=getSelection();s.removeAllRanges();s.addRange(r)}
+}
+const edBack=()=>{if(rawMode)$('tx').focus({preventScroll:true});else if(!edHost())caret($('te'))};
+$('te').addEventListener('input',edSync);$('te').addEventListener('focusout',()=>setTimeout(edLook));
+$('te').addEventListener('beforeinput',e=>{
+  const h=edHost(),t=e.inputType;if(!h)return;
+  if(t==='insertParagraph'||t==='insertLineBreak'){e.preventDefault();t==='insertLineBreak'?edLine():edNext(h)}
+  else if(t==='deleteContentBackward'&&e.cancelable){if(rubBack(h))e.preventDefault()}
+  else if(t.startsWith('format')||t==='historyUndo'||t==='historyRedo'||t==='insertFromDrop')e.preventDefault();
+  else if(t==='insertText'&&!e.isComposing&&e.data==='^'){e.preventDefault();edPut('^')}
+  else if(t==='insertText'&&h!==$('te')&&/[{}]/.test(e.data||''))e.preventDefault();
+  else if(t==='insertText'&&e.data==='/'&&h.parentElement.dataset.m==='f'&&slots(h.parentElement)[0]===h){e.preventDefault();caret(slots(h.parentElement)[1])}      // a slash goes down to the lower place
+});
+$('te').addEventListener('keydown',e=>{
+  e.stopPropagation();const h=edHost();if(!h||e.isComposing)return;
+  if(e.key==='Enter'){e.preventDefault();e.shiftKey?edLine():edNext(h)}
+  else if(e.key==='Escape'){e.preventDefault();closeText(false)}
+  else if(e.key==='Tab'&&h!==$('te')){e.preventDefault();step_(h)}
+  else if(e.key==='Backspace'&&!e.ctrlKey){if(rubBack(h))e.preventDefault()}
+  else if((e.key==='ArrowLeft'||e.key==='ArrowRight')&&!e.shiftKey&&!e.ctrlKey){const rtl=getComputedStyle(h).direction==='rtl';if(step(h,(e.key==='ArrowRight')!==rtl))e.preventDefault()}
+  else if((e.key==='ArrowUp'||e.key==='ArrowDown')&&h.parentElement.dataset.m==='f'){const q=slots(h.parentElement)[e.key==='ArrowUp'?0:1];if(q!==h){e.preventDefault();caret(q)}}
+});
+$('te').addEventListener('paste',e=>{e.preventDefault();e.stopPropagation();edText((e.clipboardData?.getData('text/plain')||'').slice(0,600).replace(/\s*\r?\n\s*/g,' '))});
+const setRaw=v=>{rawMode=v;pref('raw',v?'1':'0');$('te').hidden=v;$('tx').hidden=!v;$('traw').setAttribute('aria-pressed',v)};
+$('traw').onclick=()=>{setRaw(!rawMode);if(!rawMode)edFill();edBack();putPanel()};setRaw(pref('raw')==='1');
+
 /* ---------- a box around several things at once ---------- */
 // grp = ids picked with the box: writing, pictures, shapes, icons and text alike
 const boxes=new WeakMap();
