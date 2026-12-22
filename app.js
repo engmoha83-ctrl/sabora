@@ -414,7 +414,7 @@ const OPEN={
   txt:async(d,f)=>{const q=document.createElement('pre');q.dir='auto';q.textContent=await f.text();d.el.append(q)},
   // the file runs in its own locked frame; the added line lets the tablet scroll it
   html:async(d,f)=>{const q=d.frame=document.createElement('iframe');q.title=f.name;q.setAttribute('sandbox','allow-scripts allow-forms');
-    q.srcdoc=await f.text()+'<script>addEventListener("message",e=>{if(e.data&&e.data.sabora)scrollBy({top:innerHeight*.8*e.data.sabora,behavior:"smooth"})})<\/script>';d.el.append(q)},
+    const t=await f.text(),k=t.search(/<head[^>]*>/i);q.srcdoc=k<0?t+HOOK:t.slice(0,k)+t.slice(k).replace(/<head[^>]*>/i,m=>m+HOOK);d.el.append(q)},
   pdf:openPdf};
 const PDFJS='vendor/';let pdfLib;
 const getPdf=()=>pdfLib||=new Promise((ok,no)=>{const q=document.createElement('script');q.src=PDFJS+'pdf.min.js';q.onload=()=>{pdfjsLib.GlobalWorkerOptions.workerSrc=PDFJS+'pdf.worker.min.js';ok(pdfjsLib)};q.onerror=()=>{pdfLib=null;no(Error('lib'))};document.head.append(q)});
@@ -448,6 +448,61 @@ function close(i){const d=docs[i];if(!d)return;d.io?.disconnect();d.ro?.disconne
 const zoom=k=>{const d=docs[act];if(!d)return;const y=d.el.scrollTop/(d.el.scrollHeight||1);d.z=clamp(d.z*k,.5,4);d.el.style.setProperty('--z',d.z);d.el.scrollTop=y*d.el.scrollHeight;share()};
 $('zi').onclick=()=>zoom(1.25);$('zo').onclick=()=>zoom(.8);
 $('pick').onclick=$('add').onclick=()=>pickFiles();
+/* ---------- links and media inside an opened web page that point to files on the laptop ---------- */
+// the page cannot reach the laptop's files, so it asks here; the folder the person allows once is kept and used again
+const HOOK='<script>(()=>{const ask=m=>parent.postMessage({sab:m},"*"),far=u=>/^(https?:|data:|blob:|mailto:|tel:|javascript:|about:)/i.test(u),ids=new Map();let n=0;'
+ +'document.addEventListener("click",e=>{const a=e.target.closest&&e.target.closest("a[href]");if(!a)return;const h=a.getAttribute("href").trim();if(!h||h[0]==="#"||/^(javascript|mailto|tel):/i.test(h))return;e.preventDefault();ask({open:h})},true);'
+ +'window.open=u=>{if(u)ask({open:String(u)});return null};'
+ +'const fix=()=>{for(const el of document.querySelectorAll("video[src],audio[src],source[src],img[src],embed[src],track[src],video[poster]")){for(const at of["src","poster"]){const v=(el.getAttribute(at)||"").trim();if(!v||far(v)||el["sab_"+at])continue;el["sab_"+at]=1;const i=++n;ids.set(i,[el,at]);ask({file:v,id:i})}}};'
+ +'addEventListener("message",e=>{const m=e.data;if(m&&m.sabora)scrollBy({top:innerHeight*.8*m.sabora,behavior:"smooth"});if(m&&m.sabFile&&ids.has(m.sabFile)){const [el,at]=ids.get(m.sabFile);el.setAttribute(at,URL.createObjectURL(m.f));const p=el.tagName==="SOURCE"||el.tagName==="TRACK"?el.parentElement:null;if(p&&p.load)p.load()}});'
+ +'fix();document.addEventListener("DOMContentLoaded",fix);new MutationObserver(fix).observe(document.documentElement,{subtree:true,childList:true,attributes:true,attributeFilter:["src","poster"]})})()<\/script>';
+const pathOf_=h=>{let p=h.split(/[?#]/)[0].replace(/\\/g,'/');try{p=decodeURIComponent(p)}catch{}const abs=/^file:/i.test(p)||/^[a-z]:\//i.test(p)||p.startsWith('/');p=p.replace(/^file:\/*/i,'').replace(/^[a-z]:\//i,'').replace(/^\/+/,'');return{abs,segs:p.split('/').filter(q=>q&&q!=='.')}};
+async function walk(dir,segs){
+  let h=dir;for(let k=0;k<segs.length-1;k++)h=await h.getDirectoryHandle(segs[k]);return h.getFileHandle(segs[segs.length-1]);
+}
+async function findLocal(d,raw){                       // null: no folder yet; false: not in it
+  const p=pathOf_(raw),place=await folderFor(d,false);if(!place)return null;const {dir,base}=place;
+  if(!p.segs.length)return false;
+  if(!p.abs){const s=[...base];for(const q of p.segs){if(q==='..'){if(!s.length)return false;s.pop()}else s.push(q)}try{return await walk(dir,s)}catch{return false}}
+  for(let k=0;k<p.segs.length;k++){try{return await walk(dir,p.segs.slice(k))}catch{}}        // a full path: the part of it that is inside the allowed folder
+  return false;
+}
+function folderFor(d,pick){return d.finding||=findFolder(d,pick).finally(()=>{d.finding=null})}
+async function findFolder(d,pick){
+  if(d.dir&&(await d.dir.queryPermission({mode:'read'}))==='granted')return{dir:d.dir,base:d.base};
+  let h=null;try{h=await hdo('get',d.id)}catch{}
+  const act_=()=>navigator.userActivation?.isActive;
+  let dirs=[];try{dirs=(await hdo('get','dirs'))||[]}catch{}
+  for(const q of dirs){let ok=await q.queryPermission({mode:'read'}).catch(()=>'denied');if(ok==='prompt'&&act_())ok=await q.requestPermission({mode:'read'}).catch(()=>'denied');if(ok!=='granted')continue;
+    const r=h?await q.resolve(h).catch(()=>null):null;if(r){d.dir=q;d.base=r.slice(0,-1);return{dir:q,base:d.base}}}
+  if(!pick&&!act_())return null;if(!window.showDirectoryPicker)return null;
+  let q;try{q=await showDirectoryPicker({id:'sabora-lesson',mode:'read',...(h?{startIn:h}:{})})}catch{return null}
+  const r=h?await q.resolve(h).catch(()=>null):null;d.dir=q;d.base=r?r.slice(0,-1):[];
+  dirs=[q,...dirs.filter(z=>z.name!==q.name)].slice(0,20);hdo('put',dirs,'dirs').catch(()=>{});return{dir:q,base:d.base};
+}
+function askFolder(d,miss){
+  d.el.querySelector('.ask')?.remove();const b=document.createElement('div'),p=document.createElement('p');b.className='ask';
+  p.textContent=miss?`«${miss}» مش جوه الفولدر اللي اخترته. لو هو في فولدر أكبر، اختار الفولدر الأكبر اللي فيه الصفحة والملف مع بعض.`:'الصفحة دي فيها روابط لملفات على اللابتوب. اسمح للسبورة تفتح الفولدر اللي فيه الصفحة، مرة واحدة بس.';
+  b.append(p,btn('اختار الفولدر','',async()=>{const ok=await folderFor(d,true);if(!ok)return;b.remove();const w=d.waiting||[];d.waiting=[];for(const m of w)await fromPage(d,m)}),btn('مش دلوقتي','lite',()=>{b.remove();d.waiting=[]}));
+  d.el.prepend(b);
+}
+async function fromPage(d,m){
+  if(typeof m.open==='string'){
+    const h=m.open.trim().slice(0,3000);if(/^https?:\/\//i.test(h)){openLink(h);return}if(/^www\./i.test(h)){openLink('https://'+h);return}
+    const fh=await findLocal(d,h);
+    if(fh===null){(d.waiting||=[]).push(m);askFolder(d);return}
+    if(!fh){d.dir=null;d.waiting=[m];askFolder(d,pathOf_(h).segs.pop()||h);return}
+    const f=await fh.getFile();if(!kind(f)){say(`«${f.name}» نوعه ما بيتفتحش في المتصفح. افتحه ببرنامجه على اللابتوب وخلّي السبورة جنبه.`);return}
+    const i=docs.findIndex(q=>q.f===f.name&&!q.wait);if(i>=0){show(i);return}       // already open: go to it
+    await openFiles([f],[fh]);return;
+  }
+  if(typeof m.file==='string'&&Number.isInteger(m.id)){
+    const fh=await findLocal(d,m.file);if(fh===null){(d.waiting||=[]).push(m);askFolder(d);return}if(!fh)return;
+    d.frame?.contentWindow?.postMessage({sabFile:m.id,f:await fh.getFile()},'*');
+  }
+}
+addEventListener('message',e=>{const m=e.data?.sab;if(!m||typeof m!=='object')return;const d=docs.find(q=>q.k==='html'&&q.frame&&q.frame.contentWindow===e.source);if(d)fromPage(d,m).catch(()=>say('ما قدرتش أفتح الرابط ده.'))});
+
 /* links */
 const addDoc=(f,k)=>{const el=document.createElement('div');el.className='doc '+k;el.tabIndex=0;$('docs').append(el);const d={id:rid(),f,k,el,z:1,p:1,n:1};docs.push(d);return d};
 const ytId=u=>{const h=u.hostname.replace(/^(www|m|music)\./,'');const i=h==='youtu.be'?u.pathname.slice(1):h==='youtube.com'?(u.searchParams.get('v')||(u.pathname.match(/^\/(?:shorts|embed|live)\/([^/]+)/)||[])[1]):'';return /^[\w-]{11}$/.test(i||'')?i:''};
