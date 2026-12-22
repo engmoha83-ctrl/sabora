@@ -171,7 +171,7 @@ body:not(.tab):fullscreen #mv,body:not(.tab):fullscreen #mq,body:not(.tab):fulls
 #pcol i{width:20px;height:20px;border-radius:50%}#pcol [aria-pressed=true] i{outline:3px solid var(--acc);outline-offset:2px}#pbar #pfill[aria-pressed=true]{background:var(--acc);color:#1b0a05}
 #shb[aria-pressed=true],#pot[aria-pressed=true],#txb[aria-pressed=true]{background:#fff}
 #shp,#icn{width:min(344px,calc(100vw - 32px));max-height:min(430px,calc(100vh - 150px));overflow:hidden;grid-template-rows:auto minmax(0,1fr);gap:8px}
-#shp{grid-template-rows:auto minmax(0,1fr) auto auto;max-height:min(540px,calc(100vh - 150px));gap:8px}
+#shp{grid-template-rows:auto minmax(104px,1fr) auto auto auto auto;overflow-y:auto;max-height:min(620px,calc(100vh - 150px));gap:8px}
 #shl,#icl{display:grid;grid-template-columns:repeat(auto-fill,minmax(50px,1fr));gap:2px;overflow-y:auto;align-content:start}
 #shl button,#icl button{padding:0;height:50px;display:grid;place-items:center}#shl canvas{width:44px;height:44px}
 #icl svg{width:28px;height:28px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
@@ -271,6 +271,8 @@ body:not(.tab):fullscreen #mv,body:not(.tab):fullscreen #mq,body:not(.tab):fulls
 #tsym{display:grid;grid-template-columns:repeat(auto-fill,minmax(38px,1fr));gap:2px;margin-top:6px;max-height:128px;overflow-y:auto;overflow-x:hidden}#tsym button{font:20px/1 "Segoe UI Symbol","Cambria Math",Tahoma,sans-serif;background:var(--tray);min-height:38px;padding:0}#tr #tsb[aria-pressed=true]{background:var(--ink);color:#fff}
 .doc .ask{position:sticky;top:0;z-index:2;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 12px;background:var(--acc);color:#1b0a05;font-size:14px}.doc .ask p{margin:0;flex:1 1 220px}.doc .ask button{background:var(--wall);color:#fff;font-size:14px}.doc .ask .lite{background:none;color:#1b0a05;text-decoration:underline}
 .doc.html{display:flex;flex-direction:column}.doc.html iframe{flex:1;min-height:0}
+.shh{border-top:1px solid var(--tray2);padding-top:6px;font-size:14px;font-weight:700}
+#shk{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}#shk button{padding:0;min-width:0;height:48px;display:grid;place-items:center}#shk canvas{width:40px;height:40px}
 </style>
 <footer id="tray">
   <div class="g" id="pens" role="group" aria-label="الأدوات"></div>
@@ -297,7 +299,7 @@ body:not(.tab):fullscreen #mv,body:not(.tab):fullscreen #mq,body:not(.tab):fulls
     <button id="wipe" aria-expanded="false" title="امسح" aria-label="امسح" class="tx"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg><span>امسح</span></button>
   </div>
   <div id="rbm" class="pop" hidden role="group" aria-label="نوع الممحاة"><button id="rb1">تمسح الخط كله</button><button id="rb2">تمسح جزء بس</button></div>
-  <div id="shp" class="pop" hidden role="group" aria-label="الأشكال"><button id="shf" aria-pressed="false">فاضي من جوه</button><div id="shl"></div><div id="shz"><span>رمز الزاوية</span><button id="shd" aria-pressed="false">بالدرجة: لأ</button></div><div id="sha"></div></div>
+  <div id="shp" class="pop" hidden role="group" aria-label="الأشكال"><button id="shf" aria-pressed="false">فاضي من جوه</button><div id="shl"></div><div id="shz"><span>رمز الزاوية</span><button id="shd" aria-pressed="false">بالدرجة: لأ</button></div><div id="sha"></div><div class="shh">علامات الأضلاع والأركان</div><div id="shk"></div></div>
   <div id="icn" class="pop" hidden role="group" aria-label="الأيقونات"><input id="icq" type="search" placeholder="دوّر: شمس، كتاب، قلب…" aria-label="دوّر على أيقونة" autocomplete="off"><div id="icl"></div><p id="ic0" hidden>مفيش أيقونة بالاسم ده. جرّب كلمة تانية.</p></div>
   <div id="smenu" class="pop" hidden>
     <button id="s2">بي دي إف بكل الصفحات</button>
@@ -313,10 +315,10 @@ body:not(.tab):fullscreen #mv,body:not(.tab):fullscreen #mq,body:not(.tab):fulls
   </div>
 </footer>
 
-<script src="vendor/supabase.js?v=5971aa5524eb0e"></script>
-<script src="config.js?v=5971aa5524eb0e"></script>
-<script src="live.js?v=5971aa5524eb0e"></script>
-<script src="icons.js?v=5971aa5524eb0e"></script>
-<script src="app.js?v=5971aa5524eb0e"></script>
+<script src="vendor/supabase.js?v=d8c3f9b702d8be"></script>
+<script src="config.js?v=d8c3f9b702d8be"></script>
+<script src="live.js?v=d8c3f9b702d8be"></script>
+<script src="icons.js?v=d8c3f9b702d8be"></script>
+<script src="app.js?v=d8c3f9b702d8be"></script>
 </body>
 </html>

@@ -294,8 +294,8 @@ function pump(){
 }
 const int=(v,a,b)=>Number.isFinite(v)?clamp(Math.round(v),a,b):a, isId=v=>typeof v==='string'&&/^[a-z0-9]{7}$/.test(v);
 const outs=q=>(Array.isArray(q)?q:[]).slice(0,60).filter(Array.isArray).map(a=>{const p=a.slice(0,2400).map(v=>int(v,0,1e4));p.length-=p.length%2;return p}).filter(p=>p.length>5);
-const clean=o=>({i:o.i,p:int(o.p,0,999),t:int(o.t,0,4),c:int(o.c,0,isFill(o)?15:5),w:int(o.w,0,2),o:int(o.o,0,1e9),...(o.t===2?{u:o.u}:o.t===3?{g:o.g,f:int(o.f,0,7),...(String(o.g).startsWith('f-')?{q:outs(o.q)}:{}),...(isFill(o)?{z:int(o.z,0,1e6),h:Number.isFinite(o.h)?int(o.h,0,6):3}:{}),...(/^a-[1-4]$/.test(o.g)?{v:int(o.v,0,359),s:int(o.s,1,359),m:int(o.m,0,1),...(o.x&&o.m?{x:words(o.x).replace(/\n/g,' ').slice(0,24)}:{})}:{}),...(o.g==='f-brush'?{b:int(o.b,1,6),e:int(o.e,1,3e4),l:(Array.isArray(o.l)?o.l:[]).slice(0,1500).map(v=>int(v,-2e5,2e5))}:{})}:o.t===4?{x:words(o.x)}:{}),...(o.t>1&&o.r?{r:int(o.r,0,359)}:{})});
-const okPic=s=>s.t<2||(s.d.length===4&&(s.t===2?isFile(s.u)&&s.d[2]>0&&s.d[3]>0:s.t===4?s.x.trim()&&s.d[2]>0&&s.d[3]>0:okKind(s.g)&&(!s.q||s.q.length>0)&&(!s.l||s.l.length>1)&&s.d[2]>=0&&s.d[3]>=0));
+const clean=o=>({i:o.i,p:int(o.p,0,999),t:int(o.t,0,4),c:int(o.c,0,isFill(o)?15:5),w:int(o.w,0,2),o:int(o.o,0,1e9),...(o.t===2?{u:o.u}:o.t===3?{g:o.g,f:int(o.f,0,7),...(String(o.g).startsWith('f-')?{q:outs(o.q)}:{}),...(isFill(o)?{z:int(o.z,0,1e6),h:Number.isFinite(o.h)?int(o.h,0,6):3}:{}),...(/^a-[1-4]$/.test(o.g)?{v:int(o.v,0,359),s:int(o.s,1,359),m:int(o.m,0,1),...(o.x&&o.m?{x:words(o.x).replace(/\n/g,' ').slice(0,24)}:{})}:{}),...(/^k-[1-5lv]$/.test(o.g)?{v:int(o.v,0,359),...(isWord(o)?{x:words(o.x).replace(/\n/g,' ').slice(0,24)}:{})}:{}),...(o.g==='f-brush'?{b:int(o.b,1,6),e:int(o.e,1,3e4),l:(Array.isArray(o.l)?o.l:[]).slice(0,1500).map(v=>int(v,-2e5,2e5))}:{})}:o.t===4?{x:words(o.x)}:{}),...(o.t>1&&o.r?{r:int(o.r,0,359)}:{})});
+const okPic=s=>s.t<2||(s.d.length===4&&(s.t===2?isFile(s.u)&&s.d[2]>0&&s.d[3]>0:s.t===4?s.x.trim()&&s.d[2]>0&&s.d[3]>0:okKind(s.g)&&(!isWord(s)||s.x.trim())&&(!s.q||s.q.length>0)&&(!s.l||s.l.length>1)&&s.d[2]>=0&&s.d[3]>=0));
 const parts=new Map();
 function gotInk(m){
   let full=false,any=false;
@@ -329,7 +329,7 @@ function gotG(g){
   if(g&&Number.isFinite(g.t)&&(g.t>G.t||(g.t===G.t&&JSON.stringify(g)>JSON.stringify(G)))){
     const was=pg();G=normG(g);if(pg()!==was)choose(null);present({g:G});persist();redraw()}
 }
-const VER=11;let oldSaid=false;
+const VER=12;let oldSaid=false;
 function gotPeers(all){
   if(all.some(p=>p.presence.v_&&p.presence.v_!==MYV))checkNew(true);          // the other device has another version: look now
   if(!oldSaid&&all.some(p=>(p.presence.ver||(p.sameTab||!p.presence.r?VER:1))>VER)){oldSaid=true;note('فيه تحديث جديد. أعد فتح الصفحة هنا.')}
@@ -701,8 +701,9 @@ const SHAPES=[
   ['s-brace','قوس تجميع',(p,x,y,w,h)=>{const r=Math.min(w/2,h/4),m=x+w/2;p.moveTo(x+w,y);p.quadraticCurveTo(m,y,m,y+r);p.lineTo(m,y+h/2-r);p.quadraticCurveTo(m,y+h/2,x,y+h/2);p.quadraticCurveTo(m,y+h/2,m,y+h/2+r);p.lineTo(m,y+h-r);p.quadraticCurveTo(m,y+h,x+w,y+h)}]];
 const NOFILL=new Set([...LINES,'s-axes','s-brace']);
 const SH=new Map(SHAPES.map(q=>[q[0],q[2]])),HID=new Map(SHAPES.filter(q=>q[3]).map(q=>[q[0],q[3]])),IC=new Map(ICONS.map(q=>['i-'+q[0],q[2]])),ICP=new Map();
-const isObj=s=>s.t>1, isLine=s=>s?.t===3&&LINES.has(s.g), keepsRatio=s=>s.t===2||s.t===4||/^a-/.test(s.g||'')||s.g?.startsWith('i-');
-const okKind=g=>SH.has(g)||IC.has(g)||/^a-[1-4]$/.test(g)||g==='f-fill'||g==='f-brush';
+const isMk=s=>/^k-[1-5lv]$/.test(s?.g||''),isWord=s=>s?.g==='k-l'||s?.g==='k-v',hasVal=s=>/^a-[1-4]$/.test(s?.g||'')||isWord(s);
+const isObj=s=>s.t>1, isLine=s=>s?.t===3&&LINES.has(s.g), keepsRatio=s=>s.t===2||s.t===4||/^[ak]-/.test(s.g||'')||s.g?.startsWith('i-');
+const okKind=g=>SH.has(g)||IC.has(g)||/^(a-[1-4]|k-[1-5lv])$/.test(g)||g==='f-fill'||g==='f-brush';
 const ends=(d,f)=>{const a=[f&1?d[0]+d[2]:d[0],f&2?d[1]+d[3]:d[1]];return[a,[2*d[0]+d[2]-a[0],2*d[1]+d[3]-a[1]]]};
 const boxOf=(a,b)=>({d:[Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.abs(a[0]-b[0]),Math.abs(a[1]-b[1])],f:(a[0]>b[0]?1:0)|(a[1]>b[1]?2:0)});
 const RAD=Math.PI/180;
@@ -731,7 +732,7 @@ function drawObj(c,s){
     if(p){c.translate(x,y);c.scale(w/24,h/24);c.lineWidth=[1.4,2,2.8][s.w]||2;if(s.f&4){c.globalAlpha=.28;c.fill(p);c.globalAlpha=1}c.stroke(p)}
     c.restore();return;
   }
-  if(/^a-/.test(s.g)){c.restore();drawAng(c,s);return}
+  if(/^[ak]-/.test(s.g)){c.restore();(isMk(s)?drawMk:drawAng)(c,s);return}
   if(s.g==='f-brush'){c.restore();drawBrush(c,s);return}
   if(s.g==='f-fill'){if(s.q){c.fillStyle=fillCol(s);c.beginPath();trace(c,s);c.fill('evenodd')}c.restore();return}
   const fn=s.q?p=>trace(p,s):SH.get(s.g);if(fn){c.beginPath();fn(c,x,y,Math.max(w,1),Math.max(h,1));if(s.f&4&&!NOFILL.has(s.g)){c.globalAlpha=.25;c.fill();c.globalAlpha=1}c.stroke();
@@ -750,17 +751,18 @@ function picAt(x,y){
   const T=70,all=onPage().filter(isObj).reverse().filter(s=>{
     if(isLine(s)){const [a,b]=ends(s.d,s.f),vx=b[0]-a[0],vy=b[1]-a[1],u=clamp(((x-a[0])*vx+(y-a[1])*vy)/(vx*vx+vy*vy||1),0,1);return Math.hypot(x-a[0]-u*vx,y-a[1]-u*vy)<T+20}
     if(isFill(s))return holds(s,x,y);
+    if(isMk(s))return onLabel(s,x,y)||Math.hypot(x-mid(s.d)[0],y-mid(s.d)[1])<(isWord(s)?60:110);
     const [p,q]=toBox(s.d,s.r,x,y);return p>=s.d[0]-T&&p<=s.d[0]+s.d[2]+T&&q>=s.d[1]-T&&q<=s.d[1]+s.d[3]+T});
   // an empty frame gives way to what is inside it, unless its edge was pressed
-  const solid=s=>s.t===2||s.t===4||isLine(s)||isFill(s)||s.g.startsWith('i-')||s.g.startsWith('a-')||s.f&4||(([p,q])=>Math.min(Math.abs(p-s.d[0]),Math.abs(p-s.d[0]-s.d[2]),Math.abs(q-s.d[1]),Math.abs(q-s.d[1]-s.d[3]))<T*1.5)(toBox(s.d,s.r,x,y));
-  return all.find(solid)||all[0];
+  const solid=s=>s.t===2||s.t===4||isLine(s)||isFill(s)||s.g.startsWith('i-')||/^[ak]-/.test(s.g)||s.f&4||(([p,q])=>Math.min(Math.abs(p-s.d[0]),Math.abs(p-s.d[0]-s.d[2]),Math.abs(q-s.d[1]),Math.abs(q-s.d[1]-s.d[3]))<T*1.5)(toBox(s.d,s.r,x,y));
+  return all.find(s=>onLabel(s,x,y))||all.find(solid)||all[0];
 }
 const gripAt=(x,y)=>{const cur=S.get(sel);if(!cur||cur.p!==pg())return -1;// while drawing shapes only the handle itself counts, so the next shape can start right beside this one
   const R=tool>=SHAPE?(kind_==='touch'?Math.max(64,15/box.width*W):60):Math.max(110,26/box.width*W);let k=-1,m=R;grips(cur).forEach((q,n)=>{const v=Math.hypot(x-q[0],y-q[1]);if(v<m){m=v;k=n}});return k};
 function bar(){
   const s=S.get(sel),l=grp?members():s?[s]:[],draw=tool===SHAPE||tool===TEXT,col=l.filter(q=>q.t!==2&&q.t!==1&&!isFill(q)),same=new Set(col.map(q=>q.c));
-  $('pbar').hidden=!l.length;$('pbar').classList.toggle('side',draw);$('copp').hidden=$('cutp').hidden=draw;$('ped').hidden=s?.t!==4&&!isAng(s);$('ped').textContent=isAng(s)?'عدّل القيمة':'عدّل';
-  $('pfill').textContent=draw?'تلوين':'تلوين من جوه';$('pfill').hidden=s?.t!==3||NOFILL.has(s.g)||isFill(s);$('pfill').setAttribute('aria-pressed',!!(s?.f&4));
+  $('pbar').hidden=!l.length;$('pbar').classList.toggle('side',draw);$('copp').hidden=$('cutp').hidden=draw;$('ped').hidden=s?.t!==4&&!hasVal(s);$('ped').textContent=isAng(s)||s?.g==='k-l'?'عدّل القيمة':'عدّل';
+  $('pfill').textContent=draw?'تلوين':'تلوين من جوه';$('pfill').hidden=s?.t!==3||NOFILL.has(s.g)||isFill(s)||isMk(s);$('pfill').setAttribute('aria-pressed',!!(s?.f&4));
   $('pcol').hidden=!col.length;[...$('pcol').children].forEach((b,k)=>b.setAttribute('aria-pressed',same.size===1&&same.has(k)));
 }
 function choose(i){sel=i;grp=null;bar();redrawTop()}
@@ -769,7 +771,7 @@ function grabPic(e){
   if(k>=0){drag={s:cur,x,y,k,d:[...cur.d],f:cur.f,r:cur.r||0,flip:k===4&&spinAt(cur.d,cur.r)[1]};redraw();return}
   if(grp&&startGroup(e))return;
   const s=picAt(x,y),was=!!s&&s.i===sel;
-  if(s&&!was&&tool===MOVE){const l=withMarks(family(s));if(l.length>1){missed=0;autoMove=false;chooseMany(l.map(q=>q.i));gmove={l,b:around(l),k:-1,p:[x,y],z:1,x:0,y:0,a:0,ids:new Set(grp)};redraw();return}}      // a coloured shape moves with its colours
+  if(s&&!was&&tool===MOVE){const own=isAng(s)||isMk(s)?hostOf(s):null,l=withMarks(family(own||s));if(l.length>1){missed=0;autoMove=false;chooseMany(l.map(q=>q.i));gmove={l,b:around(l),k:-1,p:[x,y],z:1,x:0,y:0,a:0,again:!!own,ids:new Set(grp)};redraw();return}}      // a coloured shape moves with its colours
   choose(s?.i||null);if(s){missed=0;drag={was,s,x,y,k:-1,d:[...s.d],f:s.f,r:s.r||0};redraw()}
   else if(!onPage().some(isObj))tip('مفيش صور أو أشكال في الصفحة دي. لو عايز تكتب، اختار لون من تحت.');
   else if(++missed>1){missed=0;tip('أداة التحريك هي المختارة. اختار لون من تحت عشان تكتب.')}
@@ -791,7 +793,7 @@ const change=(s,p)=>{const op=run({swap:{i:s.i,s:{...s,...p}}});did(op);choose(o
 function dropPic(){
   const g=drag;drag=null;if(!g)return;const d=g.d.map(Math.round);
   if(S.has(g.s.i)&&(g.r!==(g.s.r||0)||g.f!==g.s.f||d.some((v,k)=>Math.abs(v-g.s.d[k])>3)))change(g.s,{d,...(g.s.t===3?{f:g.f}:{}),r:g.r});
-  else if(g.k<0&&(g.s.t===4||isAng(g.s))&&(g.was||tool===TEXT)&&S.has(g.s.i))editIt(g.s);          // a press on words already chosen opens them
+  else if(g.k<0&&(g.s.t===4||hasVal(g.s))&&(g.was||tool===TEXT)&&S.has(g.s.i))editIt(g.s);          // a press on words already chosen opens them
   redraw();redrawTop();
 }
 function drawSel(c){
@@ -812,7 +814,7 @@ const adopt=s=>{addMany([s]);did({del:[s.i]});if(!(tool===SHAPE&&s.g===kindNow)&
 let shCol=0;
 const inkCol=()=>TOOLS[lastInk][1]===0?TOOLS[lastInk][2]:0;
 const newObj=(g,d,f=0)=>({i:rid(),p:pg(),t:3,c:tool===SHAPE?shCol:inkCol(),w:wid,o:++order,g,f:f|(fillNow&&!NOFILL.has(g)?4:0),d:d.map(Math.round)});
-function startShape(e){if(kindNow==='f-free'){freeDown(e);return}if(kindNow.startsWith('a-')){making=null;angTap=at(e);return}const a=at(e);making={...newObj(kindNow,[a[0],a[1],0,0]),from:a}}
+function startShape(e){if(kindNow==='f-free'){freeDown(e);return}if(/^[ak]-/.test(kindNow)){making=null;angTap=at(e);return}const a=at(e);making={...newObj(kindNow,[a[0],a[1],0,0]),from:a}}
 function growShape(e){
   if(free){(e.getCoalescedEvents?.().length?e.getCoalescedEvents():[e]).forEach(freeMove);return}
   if(!making)return;const a=making.from;let b=at(e);
@@ -822,7 +824,7 @@ function growShape(e){
 }
 function endShape(){
   if(free){freeUp();return}
-  if(angTap){const p=angTap;angTap=null;placeAng(p);return}
+  if(angTap){const p=angTap;angTap=null;(kindNow[0]==='k'?placeMk:placeAng)(p);return}
   const {from,...s}=making||{};making=null;if(!s.g)return;
   if(Math.max(s.d[2],s.d[3])<90){const w=isLine(s)?1000:800,h=isLine(s)?0:s.g==='s-brace'?1000:['s-rect','s-round','s-table','s-para','s-trap','s-bubble'].includes(s.g)?560:800,q=s.g==='s-brace'?300:w;   // only a tap: a usual size around it
     s.d=[clamp(from[0]-q/2,40,W-q-40),clamp(from[1]-h/2,40,H-h-40),q,h].map(Math.round);s.f&=4}
@@ -933,7 +935,7 @@ function flood(open,k0){                            // null when it runs to the 
   return m;
 }
 function areaAt(x,y){
-  const wall=solidOf(c=>{for(const s of onPage())if(!s.t)ink(c,{...s,c:0});else if(s.t===3&&!isFill(s)&&!/^a-/.test(s.g))drawObj(c,{...s,c:0,f:s.f&~4})});
+  const wall=solidOf(c=>{for(const s of onPage())if(!s.t)ink(c,{...s,c:0});else if(s.t===3&&!isFill(s)&&!/^[ak]-/.test(s.g))drawObj(c,{...s,c:0,f:s.f&~4})});
   let k0=-1;for(let r=0,gx=Math.floor(x/GC),gy=Math.floor(y/GC);r<7&&k0<0;r++)for(let b=-r;b<=r&&k0<0;b++)for(let a=-r;a<=r;a++){const u=gx+a,v=gy+b;if(u>0&&v>0&&u<GW-1&&v<GH-1&&!wall[v*GW+u]){k0=v*GW+u;break}}
   if(k0<0)return null;
   let m=flood(j=>!wall[j],k0);
@@ -1165,14 +1167,15 @@ $('rb1').onclick=()=>{setRub(false);pops()};$('rb2').onclick=()=>{setRub(true);p
 const isAng=s=>/^a-[1-4]$/.test(s?.g||'');
 const ANGS=[['a-1','زاوية بقوس'],['a-2','زاوية بقوسين'],['a-3','زاوية بتلات أقواس'],['a-4','زاوية قايمة']];
 let degNow=false;
-const angText=s=>s.x||Math.round(s.s)+'°';
+const angText=s=>s.x||(isMk(s)?'':Math.round(s.s)+'°');
 function angLabel(s,c=hit_){                        // where the value stands: middle, letter size, width
+  if(isWord(s)){const m=mid(s.d),h=s.v*RAD,t=h+(s.up||0)*RAD,f=Math.min(s.d[2],s.d[3])/2*.6;c.font=`600 ${f}px ${FONT}`;c.textAlign='center';c.textBaseline='middle';const w=c.measureText(s.x).width,z=f*.36+Math.abs(Math.cos(t))*w/2+Math.abs(Math.sin(t))*f*.42+(s.g==='k-l'?42:0);return[m[0]+Math.cos(h)*z,m[1]+Math.sin(h)*z,f,w]}
   const m=mid(s.d),R=Math.min(s.d[2],s.d[3])/4,h=(s.v+s.s/2)*RAD,f=Math.max(40,R*.62);c.font=`600 ${f}px ${FONT}`;c.textAlign='center';c.textBaseline='middle';
   const w=c.measureText(angText(s)).width,t=h+(s.up||0)*RAD,z=Math.max(R*1.05+f*.95,R*1.05+f*.25+Math.abs(Math.cos(t))*w/2+Math.abs(Math.sin(t))*f/2);return[m[0]+Math.cos(h)*z,m[1]+Math.sin(h)*z,f,w];
 }
-const onLabel=(s,x,y)=>{if(!isAng(s)||!s.m)return false;const q=angLabel({...s,up:s.r}),p=toWorld(s.d,s.r,q[0],q[1]);return Math.abs(x-p[0])<q[3]/2+40&&Math.abs(y-p[1])<q[2]/2+40};
+const onLabel=(s,x,y)=>{if(!isWord(s)&&(!isAng(s)||!s.m))return false;const q=angLabel({...s,up:s.r}),p=toWorld(s.d,s.r,q[0],q[1]);return Math.abs(x-p[0])<q[3]/2+40&&Math.abs(y-p[1])<q[2]/2+40};
 function angWith(s,t,c){                            // the same mark with other words beside it; no words: the arc alone
-  t=t.replace(/\s+/g,' ').trim().slice(0,24);const m=t?1:0,k=m===(s.m||0)?1:m?2:.5,o=mid(s.d),w=s.d[2]*k,h=s.d[3]*k;
+  t=t.replace(/\s+/g,' ').trim().slice(0,24);if(isMk(s))return t?{...s,c,x:t}:null;const m=t?1:0,k=m===(s.m||0)?1:m?2:.5,o=mid(s.d),w=s.d[2]*k,h=s.d[3]*k;
   return{...s,c,m,x:t&&t!==Math.round(s.s)+'°'?t:undefined,d:[o[0]-w/2,o[1]-h/2,w,h].map(Math.round)};
 }
 function openAng(s){
@@ -1232,9 +1235,10 @@ function placeAng(P){
   adopt({...newObj(kindNow,[q.X[0]-B,q.X[1]-B,2*B,2*B]),v:Math.round(v)%360,s:Math.round(s),m:degNow?1:0});
 }
 // a shape that is moved takes the angle marks on its corners with it
+const hostOf=q=>{const m=mid(q.d);return onPage().reverse().find(s=>segsOf(s).some(g=>near_(m,g)<25))};
 function withMarks(l){
-  const marks=onPage().filter(q=>isAng(q)&&!l.includes(q));if(!marks.length)return l;const segs=l.flatMap(segsOf);
-  const got=marks.filter(q=>{const m=mid(q.d);return segs.filter(g=>near_(m,g)<25).length>=2||segs.some(g=>near_(m,g)<25)&&l.length===1&&isLine(l[0])});
+  const marks=onPage().filter(q=>(isAng(q)||isMk(q))&&!l.includes(q));if(!marks.length)return l;const segs=l.flatMap(segsOf);
+  const got=marks.filter(q=>{const m=mid(q.d);if(isMk(q))return segs.some(g=>near_(m,g)<25);return segs.filter(g=>near_(m,g)<25).length>=2||segs.some(g=>near_(m,g)<25)&&l.length===1&&isLine(l[0])});
   return got.length?onPage().filter(q=>l.includes(q)||got.includes(q)):l;
 }
 {const box_=$('sha');for(const [g,n] of ANGS){const b=btn('','',()=>{kindNow=g;if(tool!==SHAPE)shCol=inkCol();pops();pick(SHAPE);tip('دوس جوه أي زاوية قريب من ركنها: بين خطين متقاطعين، أو جوه مثلث أو أي مضلع.')});b.title=n;b.setAttribute('aria-label',n);b.dataset.g=g;
@@ -1242,6 +1246,53 @@ function withMarks(l){
   drawAng(x,{g,c:0,w:2,v:g==='a-4'?270:303,s:g==='a-4'?90:57,m:0,d:[150-420,800-420,840,840]});b.append(c);box_.append(b)}}
 const setDeg=v=>{degNow=v;$('shd').setAttribute('aria-pressed',v);$('shd').textContent=v?'بالدرجة: أيوه':'بالدرجة: لأ'};
 $('shd').onclick=()=>setDeg(!degNow);setDeg(pref('deg')==='1');$('shd').addEventListener('click',()=>pref('deg',degNow?'1':'0'));
+
+/* ---------- marks on sides and corners: equal, parallel, length, letter ---------- */
+// t=3 with g 'k-1' 'k-2' 'k-3' (equal sides), 'k-4' 'k-5' (parallel), 'k-l' (length), 'k-v' (corner letter);
+// the middle of d is the point on the side or the corner, v = direction of the side, or the way the words stand off it, x = the words
+const MKS=[['k-1','ضلع متساوي: شرطة'],['k-2','ضلع متساوي: شرطتين'],['k-3','ضلع متساوي: تلات شرط'],['k-4','ضلع موازي: سهم'],['k-5','ضلع موازي: سهمين'],['k-l','طول الضلع'],['k-v','حرف الركن']];
+const mkSort=g=>g==='k-l'?'l':g==='k-v'?'v':g<'k-4'?'e':'p';
+function drawMk(c,s){
+  const m=mid(s.d),h=Math.min(s.d[2],s.d[3])/2,lw=([12,20,34][s.w]||20)*.75;c.save();c.strokeStyle=c.fillStyle=COL[s.c]||COL[0];c.lineCap=c.lineJoin='round';c.lineWidth=lw;
+  if(isWord(s)){const [x,y]=angLabel(s,c);c.direction=arab(s.x)?'rtl':'ltr';c.translate(x,y);c.rotate(-(s.up||0)*RAD);c.fillText(s.x,0,0)}
+  else{c.translate(...m);c.rotate(s.v*RAD);const e=mkSort(s.g)==='e',n=e?+s.g[2]:+s.g[2]-3,gap=Math.max(lw*2.1,h*.36);c.beginPath();
+    for(let k=0;k<n;k++){const x=(k-(n-1)/2)*gap;if(e){c.moveTo(x,-h*.52);c.lineTo(x,h*.52)}else{c.moveTo(x-h*.22,-h*.46);c.lineTo(x+h*.26,0);c.lineTo(x-h*.22,h*.46)}}c.stroke()}
+  c.restore();
+}
+const gapOf=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+function crossing([a,b],[c,d],slack=25){            // where two pieces meet, a small gap allowed
+  const rx=b[0]-a[0],ry=b[1]-a[1],sx=d[0]-c[0],sy=d[1]-c[1],z=rx*sy-ry*sx,A=Math.hypot(rx,ry),B=Math.hypot(sx,sy);if(!A||!B||Math.abs(z)<A*B*.03)return null;
+  const t=((c[0]-a[0])*sy-(c[1]-a[1])*sx)/z,u=((c[0]-a[0])*ry-(c[1]-a[1])*rx)/z;return t<-slack/A||t>1+slack/A||u<-slack/B||u>1+slack/B?null:[a[0]+t*rx,a[1]+t*ry];
+}
+function sideAt(P){                                 // the part of a side that was pressed: from one meeting point to the next
+  const segs=onPage().flatMap(segsOf).filter(g=>gapOf(...g)>40);let g=null,m=190;for(const q of segs){const v=near_(P,q);if(v<m){m=v;g=q}}if(!g)return null;
+  const [a,b]=g,L=gapOf(a,b),on=p=>((p[0]-a[0])*(b[0]-a[0])+(p[1]-a[1])*(b[1]-a[1]))/L,cuts=[0,L];
+  for(const q of segs){if(q===g)continue;const X=crossing(g,q);if(X){const t=on(X);if(t>45&&t<L-45&&!cuts.some(v=>Math.abs(v-t)<30))cuts.push(t)}}
+  cuts.sort((x,y)=>x-y);const t=clamp(on(P),1,L-1);let k=cuts.findIndex(v=>v>t);const at_=v=>[a[0]+(b[0]-a[0])*v/L,a[1]+(b[1]-a[1])*v/L];return{a:at_(cuts[k-1]),b:at_(cuts[k]),L:cuts[k]-cuts[k-1],segs};
+}
+function cornerAt(P){
+  const segs=onPage().flatMap(segsOf).filter(g=>gapOf(...g)>40),near=segs.filter(g=>near_(P,g)<320);let X=null,m=320;
+  const see=p=>{const v=gapOf(p,P);if(v<m){m=v;X=p}};near.forEach((g,i)=>{g.forEach(see);for(let j=i+1;j<near.length;j++){const q=crossing(g,near[j]);if(q)see(q)}});if(!X)return null;
+  const out=[];for(const g of segs)if(near_(X,g)<25)for(const e of g)if(gapOf(e,X)>45)out.push((Math.atan2(e[1]-X[1],e[0]-X[0])/RAD+360)%360);
+  out.sort((a,b)=>a-b);let v=270,w=-1;out.forEach((a,k)=>{const s=out.length<2?360:(out[(k+1)%out.length]-a+360)%360;if(s>w){w=s;v=a+s/2}});return{X,v:Math.round(v)%360};      // the letter goes to the widest free place around the corner
+}
+const nextLetter=()=>{const used=new Set(onPage().filter(s=>s.g==='k-v').map(s=>s.x));for(let k=0;k<26;k++){const q=String.fromCharCode(65+k);if(!used.has(q))return q}return'A'};
+function placeMk(P){
+  const kind_=mkSort(kindNow),same=onPage().filter(s=>isMk(s)&&mkSort(s.g)===kind_);let X,v,h,x;
+  if(kind_==='v'){const q=cornerAt(P);if(!q){tip('دوس قريب من ركن الشكل، أو من نقطة تقاطع خطين.');return}
+    const had=same.find(s=>gapOf(mid(s.d),q.X)<30);if(had){openAng(had);return}X=q.X;v=q.v;h=180;x=nextLetter()}
+  else{
+    const q=sideAt(P);if(!q){tip('دوس على الضلع نفسه، أو قريب منه.');return}const {a,b,L}=q,on=p=>near_(p,[a,b])<30,M=[(a[0]+b[0])/2,(a[1]+b[1])/2],had=same.find(s=>on(mid(s.d)));
+    if(had){if(kind_==='l')openAng(had);else if(had.g!==kindNow)change(had,{g:kindNow});else choose(had.i);return}
+    let an=Math.atan2(b[1]-a[1],b[0]-a[0])/RAD;const ux=(b[0]-a[0])/L,uy=(b[1]-a[1])/L;
+    if(kind_==='l'){const side=(P[0]-M[0])*-uy+(P[1]-M[1])*ux;let n=side;       // on the side that was pressed; right on the line: away from the rest of the shape
+      if(Math.abs(side)<35){n=0;for(const g of q.segs)for(const e of g)if(gapOf(e,M)<1600)n-=Math.sign(Math.round(((e[0]-M[0])*-uy+(e[1]-M[1])*ux)/20));n||=-1}
+      X=M;v=an+(n>0?90:-90);h=180;x=String(Math.round(L/125*10)/10)}
+    else{h=clamp(L*.2,60,100);if(kind_==='p'){an=((an%180)+180)%180;if(an>135)an-=180}        // parallel sides point the same way
+      const by=onPage().find(s=>isMk(s)&&!isWord(s)&&gapOf(mid(s.d),M)<40),o=by&&L>330?130:0;X=[M[0]+ux*o,M[1]+uy*o];v=an}
+  }
+  adopt({...newObj(kindNow,[X[0]-h,X[1]-h,2*h,2*h],0),f:0,v:((Math.round(v)%360)+360)%360,...(x?{x}:{})});
+}
 
 /* ---------- symbols for typed text ---------- */
 const SYM='∠ △ ° ⊥ ∥ ≅ ∼ ≡ ≠ ≈ ± × ÷ √ ∛ π θ α β γ Δ ∞ ≤ ≥ ² ³ ½ ⌒ → ↔ ∴ ∵ ∈ ∉ ⊂ ∪ ∩ ∅ □ ○ ′ ″'.split(' ');
@@ -1286,7 +1337,7 @@ function showText(){
 }
 function closeText(keep_){
   const q=typing;if(!q)return;typing=null;$('tp').hidden=true;$('tx').blur();
-  if(q.ang){const o=q.old,n=q.s;if(S.has(o.i)){if(keep_&&n&&(n.x!==o.x||n.c!==o.c||n.m!==(o.m||0)))change(o,{x:n.x,c:n.c,m:n.m,d:n.d});else choose(o.i)}redraw();redrawTop();return}
+  if(q.ang){const o=q.old,n=q.s;if(S.has(o.i)){if(keep_&&!n)did({add:delMany([o.i])});else if(keep_&&n&&(n.x!==o.x||n.c!==o.c||(n.m||0)!==(o.m||0)))change(o,{x:n.x,c:n.c,m:n.m,d:n.d});else choose(o.i)}redraw();redrawTop();return}
   if(keep_){
     if(q.old&&S.has(q.old.i)){if(!q.s)did({add:delMany([q.old.i])});else if(q.s.x!==q.old.x||q.s.c!==q.old.c||Math.abs(q.s.d[3]-q.old.d[3])>2)change(q.old,{x:q.s.x,c:q.s.c,d:q.s.d});else choose(q.old.i)}
     else if(q.s)adopt({i:rid(),o:++order,...q.s});
@@ -1302,10 +1353,14 @@ $('tc').innerHTML=COL.slice(0,5).map((c,k)=>`<button type="button" data-k="${k}"
 $('tc').onclick=e=>{const b=e.target.closest('button');if(b&&typing){shCol=typing.c=+b.dataset.k;showText()}};
 $('tp').addEventListener('pointerdown',e=>{if(e.target!==$('tx'))e.preventDefault()});        // the keyboard stays open while its buttons are used
 $('txb').onclick=()=>{pops();menu(false);smenu(false);if(tool===TEXT){pick(lastInk);return}shCol=inkCol();pick(TEXT);tip('دوس على المكان اللي عايز تكتب فيه.')};
-const editIt=s=>isAng(s)?openAng(s):openText(null,s);
-$('ped').onclick=()=>{const s=S.get(sel);if(s?.t===4||isAng(s))editIt(s)};
+const editIt=s=>hasVal(s)?openAng(s):openText(null,s);
+$('ped').onclick=()=>{const s=S.get(sel);if(s?.t===4||hasVal(s))editIt(s)};
 document.fonts?.load?.(`500 100px Alexandria`,'أب ab').then(()=>{fl.key='';redraw()}).catch(()=>{});
 
+for(const [g,n] of MKS){const b=btn('','',()=>{kindNow=g;if(tool!==SHAPE)shCol=inkCol();pops();pick(SHAPE);tip(g==='k-v'?'دوس قريب من كل ركن، والحروف بتنزل بالترتيب. دوسة تانية تعدّل الحرف.':g==='k-l'?'دوس جنب الضلع من الناحية اللي عايز الرقم فيها. دوسة تانية تعدّله.':'دوس على كل ضلع عايز تعلّمه.')});b.title=n;b.setAttribute('aria-label',n);b.dataset.g=g;
+  const c=document.createElement('canvas');c.width=c.height=88;const x=c.getContext('2d');x.scale(.088,.088);x.strokeStyle=COL[0];x.lineWidth=30;x.lineCap='round';x.beginPath();
+  if(g==='k-v'){x.moveTo(250,900);x.lineTo(500,480);x.lineTo(750,900)}else{const y=g==='k-l'?700:500;x.moveTo(90,y);x.lineTo(910,y)}x.stroke();
+  const w=isWord({g}),q=w?430:260;drawMk(x,{g,c:0,w:2,v:w?270:0,x:g==='k-v'?'A':'5',d:g==='k-v'?[500-q,480-q,2*q,2*q]:g==='k-l'?[500-q,700-q,2*q,2*q]:[500-q,500-q,2*q,2*q]});b.append(c);$('shk').append(b)}
 /* ---------- a box around several things at once ---------- */
 // grp = ids picked with the box: writing, pictures, shapes, icons and text alike
 const boxes=new WeakMap();
@@ -1425,7 +1480,7 @@ addEventListener('keydown',e=>{
   if(e.key==='Delete'||e.key==='Backspace'){e.preventDefault();wipePicked()}
   else if(c&&e.code==='KeyC'&&!String(getSelection())){e.preventDefault();$('copp').click()}
   else if(c&&e.code==='KeyX'){e.preventDefault();$('cutp').click()}
-  else if(e.key==='Enter'&&!free&&(s?.t===4||isAng(s))){e.preventDefault();editIt(s)}
+  else if(e.key==='Enter'&&!free&&(s?.t===4||hasVal(s))){e.preventDefault();editIt(s)}
   else if(mv&&!c){e.preventDefault();const n=e.shiftKey?100:25;
     if(s)change(s,{d:inside([s.d[0]+mv[0]*n,s.d[1]+mv[1]*n,s.d[2],s.d[3]],s.r).map(Math.round)});
     else{const l=members(),b=around(l);changeMany(l,q=>shifted(q,1,clamp(mv[0]*n,-b[0],Math.max(-b[0],W-b[0]-b[2])),clamp(mv[1]*n,-b[1],Math.max(-b[1],H-b[1]-b[3]))))}}
