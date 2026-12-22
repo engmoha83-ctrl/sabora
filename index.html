@@ -122,7 +122,7 @@ body:fullscreen header,body:fullscreen #tray,body:fullscreen #note,body:fullscre
 </div>
 <div id="tp" hidden role="dialog" aria-label="كتابة نص على السبورة">
   <textarea id="tx" rows="2" maxlength="600" dir="auto" placeholder="اكتب هنا…" aria-label="النص" enterkeyhint="done"></textarea>
-  <div id="tr"><span id="tz" role="group" aria-label="الحجم"><button type="button" data-k="0">صغير</button><button type="button" data-k="1">وسط</button><button type="button" data-k="2">كبير</button></span><span id="tc" role="group" aria-label="اللون"></span><button type="button" id="tnl">سطر جديد</button><button type="button" id="tno">إلغاء</button><button type="button" id="tok">حط النص</button></div>
+  <div id="tsym" hidden role="group" aria-label="رموز"></div><div id="tr"><span id="tz" role="group" aria-label="الحجم"><button type="button" data-k="0">صغير</button><button type="button" data-k="1">وسط</button><button type="button" data-k="2">كبير</button></span><span id="tc" role="group" aria-label="اللون"></span><button type="button" id="tsb" aria-pressed="false">رموز ∠</button><button type="button" id="tnl">سطر جديد</button><button type="button" id="tno">إلغاء</button><button type="button" id="tok">حط النص</button></div>
 </div>
 <p id="note" role="status" hidden></p>
 <video id="fv" muted playsinline aria-hidden="true" tabindex="-1"></video>
@@ -171,6 +171,7 @@ body:not(.tab):fullscreen #mv,body:not(.tab):fullscreen #mq,body:not(.tab):fulls
 #pcol i{width:20px;height:20px;border-radius:50%}#pcol [aria-pressed=true] i{outline:3px solid var(--acc);outline-offset:2px}#pbar #pfill[aria-pressed=true]{background:var(--acc);color:#1b0a05}
 #shb[aria-pressed=true],#pot[aria-pressed=true],#txb[aria-pressed=true]{background:#fff}
 #shp,#icn{width:min(344px,calc(100vw - 32px));max-height:min(430px,calc(100vh - 150px));overflow:hidden;grid-template-rows:auto minmax(0,1fr);gap:8px}
+#shp{grid-template-rows:auto minmax(0,1fr) auto auto;max-height:min(540px,calc(100vh - 150px));gap:8px}
 #shl,#icl{display:grid;grid-template-columns:repeat(auto-fill,minmax(50px,1fr));gap:2px;overflow-y:auto;align-content:start}
 #shl button,#icl button{padding:0;height:50px;display:grid;place-items:center}#shl canvas{width:44px;height:44px}
 #icl svg{width:28px;height:28px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
@@ -265,6 +266,9 @@ body:not(.tab):fullscreen #mv,body:not(.tab):fullscreen #mq,body:not(.tab):fulls
 @media(min-width:1024px) and (max-width:1250px){#pens button{width:40px;min-width:40px}#tray #wid button{min-width:38px;width:38px}#tray{padding-inline:8px;column-gap:8px}}
 #rbm [aria-pressed=true]{background:var(--ink)!important;color:#fff}#rbm button::before{content:"";display:inline-block;width:34px;height:12px;margin-inline-end:10px;vertical-align:middle;border-radius:6px;background:linear-gradient(#0000 4px,#9aa5a8 4px 8px,#0000 8px)}#rbm #rb2::before{background:linear-gradient(90deg,#1457d9 11px,#0000 11px 23px,#1457d9 23px);height:4px}
 #pens .part svg{clip-path:polygon(0 0,62% 0,100% 22%,100% 100%,0 100%)}
+#shz{display:flex;align-items:center;justify-content:space-between;border-top:1px solid var(--tray2);padding-top:6px;font-size:14px;font-weight:700}#shz button{font-size:13px;background:var(--tray);min-height:36px}#shz [aria-pressed=true]{background:var(--ink);color:#fff}
+#sha{display:grid;grid-template-columns:repeat(4,1fr);gap:2px}#sha button{padding:0;height:50px;display:grid;place-items:center}#sha canvas{width:44px;height:44px}
+#tsym{display:grid;grid-template-columns:repeat(auto-fill,minmax(38px,1fr));gap:2px;margin-top:6px;max-height:128px;overflow-y:auto;overflow-x:hidden}#tsym button{font:20px/1 "Segoe UI Symbol","Cambria Math",Tahoma,sans-serif;background:var(--tray);min-height:38px;padding:0}#tr #tsb[aria-pressed=true]{background:var(--ink);color:#fff}
 </style>
 <footer id="tray">
   <div class="g" id="pens" role="group" aria-label="الأدوات"></div>
@@ -291,7 +295,7 @@ body:not(.tab):fullscreen #mv,body:not(.tab):fullscreen #mq,body:not(.tab):fulls
     <button id="wipe" aria-expanded="false" title="امسح" aria-label="امسح" class="tx"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg><span>امسح</span></button>
   </div>
   <div id="rbm" class="pop" hidden role="group" aria-label="نوع الممحاة"><button id="rb1">تمسح الخط كله</button><button id="rb2">تمسح جزء بس</button></div>
-  <div id="shp" class="pop" hidden role="group" aria-label="الأشكال"><button id="shf" aria-pressed="false">فاضي من جوه</button><div id="shl"></div></div>
+  <div id="shp" class="pop" hidden role="group" aria-label="الأشكال"><button id="shf" aria-pressed="false">فاضي من جوه</button><div id="shl"></div><div id="shz"><span>رمز الزاوية</span><button id="shd" aria-pressed="false">بالدرجة: لأ</button></div><div id="sha"></div></div>
   <div id="icn" class="pop" hidden role="group" aria-label="الأيقونات"><input id="icq" type="search" placeholder="دوّر: شمس، كتاب، قلب…" aria-label="دوّر على أيقونة" autocomplete="off"><div id="icl"></div><p id="ic0" hidden>مفيش أيقونة بالاسم ده. جرّب كلمة تانية.</p></div>
   <div id="smenu" class="pop" hidden>
     <button id="s2">بي دي إف بكل الصفحات</button>
@@ -307,10 +311,10 @@ body:not(.tab):fullscreen #mv,body:not(.tab):fullscreen #mq,body:not(.tab):fulls
   </div>
 </footer>
 
-<script src="vendor/supabase.js?v=5755f8657fab34"></script>
-<script src="config.js?v=5755f8657fab34"></script>
-<script src="live.js?v=5755f8657fab34"></script>
-<script src="icons.js?v=5755f8657fab34"></script>
-<script src="app.js?v=5755f8657fab34"></script>
+<script src="vendor/supabase.js?v=a82013631b838e"></script>
+<script src="config.js?v=a82013631b838e"></script>
+<script src="live.js?v=a82013631b838e"></script>
+<script src="icons.js?v=a82013631b838e"></script>
+<script src="app.js?v=a82013631b838e"></script>
 </body>
 </html>
