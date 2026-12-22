@@ -212,7 +212,7 @@ board.addEventListener('pointerdown',e=>{
   if(TOOLS[tool][1]===2&&!(e.buttons&32)&&!onPage().some(s=>s.t<2||(rubPart&&isFill(s))))pick(lastInk);   // nothing to erase: write
   if(tool===MOVE&&autoMove){const q=at(e);if(gripAt(...q)<0&&!picAt(...q))pick(lastInk)}   // done placing it: write
   if(typing){closeText(true);if(tool!==TEXT){pid=null;return}}
-  if(tool===TEXT){const q=at(e);adjusting=gripAt(...q)>=0||picAt(...q)?.t===4}
+  if(tool===TEXT){const q=at(e);adjusting=gripAt(...q)>=0||(o=>o?.t===4||onLabel(o,...q))(picAt(...q))}
   if(tool===SHAPE)adjusting=gripAt(...at(e))>=0;                                          // a handle of the shape just drawn: fix it; anywhere else: draw another
   const [,t,c]=TOOLS[tool];mode=(tool===SHAPE||tool===TEXT)&&adjusting?4:(e.buttons&32)?2:t;
   if(mode<2){mine={i:rid(),p:pg(),t:mode,c,w:wid,o:++order,d:[]};addPt(e);sendLive();$('hint').hidden=true}
@@ -294,7 +294,7 @@ function pump(){
 }
 const int=(v,a,b)=>Number.isFinite(v)?clamp(Math.round(v),a,b):a, isId=v=>typeof v==='string'&&/^[a-z0-9]{7}$/.test(v);
 const outs=q=>(Array.isArray(q)?q:[]).slice(0,60).filter(Array.isArray).map(a=>{const p=a.slice(0,2400).map(v=>int(v,0,1e4));p.length-=p.length%2;return p}).filter(p=>p.length>5);
-const clean=o=>({i:o.i,p:int(o.p,0,999),t:int(o.t,0,4),c:int(o.c,0,isFill(o)?15:5),w:int(o.w,0,2),o:int(o.o,0,1e9),...(o.t===2?{u:o.u}:o.t===3?{g:o.g,f:int(o.f,0,7),...(String(o.g).startsWith('f-')?{q:outs(o.q)}:{}),...(isFill(o)?{z:int(o.z,0,1e6),h:Number.isFinite(o.h)?int(o.h,0,6):3}:{}),...(/^a-[1-4]$/.test(o.g)?{v:int(o.v,0,359),s:int(o.s,1,359),m:int(o.m,0,1)}:{}),...(o.g==='f-brush'?{b:int(o.b,1,6),e:int(o.e,1,3e4),l:(Array.isArray(o.l)?o.l:[]).slice(0,1500).map(v=>int(v,-2e5,2e5))}:{})}:o.t===4?{x:words(o.x)}:{}),...(o.t>1&&o.r?{r:int(o.r,0,359)}:{})});
+const clean=o=>({i:o.i,p:int(o.p,0,999),t:int(o.t,0,4),c:int(o.c,0,isFill(o)?15:5),w:int(o.w,0,2),o:int(o.o,0,1e9),...(o.t===2?{u:o.u}:o.t===3?{g:o.g,f:int(o.f,0,7),...(String(o.g).startsWith('f-')?{q:outs(o.q)}:{}),...(isFill(o)?{z:int(o.z,0,1e6),h:Number.isFinite(o.h)?int(o.h,0,6):3}:{}),...(/^a-[1-4]$/.test(o.g)?{v:int(o.v,0,359),s:int(o.s,1,359),m:int(o.m,0,1),...(o.x&&o.m?{x:words(o.x).replace(/\n/g,' ').slice(0,24)}:{})}:{}),...(o.g==='f-brush'?{b:int(o.b,1,6),e:int(o.e,1,3e4),l:(Array.isArray(o.l)?o.l:[]).slice(0,1500).map(v=>int(v,-2e5,2e5))}:{})}:o.t===4?{x:words(o.x)}:{}),...(o.t>1&&o.r?{r:int(o.r,0,359)}:{})});
 const okPic=s=>s.t<2||(s.d.length===4&&(s.t===2?isFile(s.u)&&s.d[2]>0&&s.d[3]>0:s.t===4?s.x.trim()&&s.d[2]>0&&s.d[3]>0:okKind(s.g)&&(!s.q||s.q.length>0)&&(!s.l||s.l.length>1)&&s.d[2]>=0&&s.d[3]>=0));
 const parts=new Map();
 function gotInk(m){
@@ -329,7 +329,7 @@ function gotG(g){
   if(g&&Number.isFinite(g.t)&&(g.t>G.t||(g.t===G.t&&JSON.stringify(g)>JSON.stringify(G)))){
     const was=pg();G=normG(g);if(pg()!==was)choose(null);present({g:G});persist();redraw()}
 }
-const VER=10;let oldSaid=false;
+const VER=11;let oldSaid=false;
 function gotPeers(all){
   if(all.some(p=>p.presence.v_&&p.presence.v_!==MYV))checkNew(true);          // the other device has another version: look now
   if(!oldSaid&&all.some(p=>(p.presence.ver||(p.sameTab||!p.presence.r?VER:1))>VER)){oldSaid=true;note('فيه تحديث جديد. أعد فتح الصفحة هنا.')}
@@ -713,7 +713,7 @@ const toBox=(d,a,x,y)=>toWorld(d,-(a||0),x,y);
 const spread=(d,a)=>{if(!a)return d;const c=Math.abs(Math.cos(a*RAD)),n=Math.abs(Math.sin(a*RAD)),w=d[2]*c+d[3]*n,h=d[2]*n+d[3]*c,m=mid(d);return[m[0]-w/2,m[1]-h/2,w,h]};   // the upright box around it
 const inside=(d,a)=>{const b=spread(d,a),x=b[2]>W?(W-b[2])/2:clamp(b[0],0,W-b[2]),y=b[3]>H?(H-b[3])/2:clamp(b[1],0,H-b[3]);return[d[0]+x-b[0],d[1]+y-b[1],d[2],d[3]]};
 function drawObj(c,s){
-  if(s.r){const m=mid(s.d);c.save();c.translate(...m);c.rotate(s.r*RAD);c.translate(-m[0],-m[1]);drawObj(c,{...s,r:0});c.restore();return}
+  if(s.r){const m=mid(s.d);c.save();c.translate(...m);c.rotate(s.r*RAD);c.translate(-m[0],-m[1]);drawObj(c,{...s,r:0,up:s.r});c.restore();return}
   if(s.t===2){drawPic(c,s);return}
   if(s.t===4){c.save();drawText(c,s);c.restore();return}
   const [x,y,w,h]=s.d,col=COL[s.c]||COL[0],lw=[12,20,34][s.w]||20;
@@ -759,7 +759,7 @@ const gripAt=(x,y)=>{const cur=S.get(sel);if(!cur||cur.p!==pg())return -1;// whi
   const R=tool>=SHAPE?(kind_==='touch'?Math.max(64,15/box.width*W):60):Math.max(110,26/box.width*W);let k=-1,m=R;grips(cur).forEach((q,n)=>{const v=Math.hypot(x-q[0],y-q[1]);if(v<m){m=v;k=n}});return k};
 function bar(){
   const s=S.get(sel),l=grp?members():s?[s]:[],draw=tool===SHAPE||tool===TEXT,col=l.filter(q=>q.t!==2&&q.t!==1&&!isFill(q)),same=new Set(col.map(q=>q.c));
-  $('pbar').hidden=!l.length;$('pbar').classList.toggle('side',draw);$('copp').hidden=$('cutp').hidden=draw;$('ped').hidden=s?.t!==4;
+  $('pbar').hidden=!l.length;$('pbar').classList.toggle('side',draw);$('copp').hidden=$('cutp').hidden=draw;$('ped').hidden=s?.t!==4&&!isAng(s);$('ped').textContent=isAng(s)?'عدّل القيمة':'عدّل';
   $('pfill').textContent=draw?'تلوين':'تلوين من جوه';$('pfill').hidden=s?.t!==3||NOFILL.has(s.g)||isFill(s);$('pfill').setAttribute('aria-pressed',!!(s?.f&4));
   $('pcol').hidden=!col.length;[...$('pcol').children].forEach((b,k)=>b.setAttribute('aria-pressed',same.size===1&&same.has(k)));
 }
@@ -791,7 +791,7 @@ const change=(s,p)=>{const op=run({swap:{i:s.i,s:{...s,...p}}});did(op);choose(o
 function dropPic(){
   const g=drag;drag=null;if(!g)return;const d=g.d.map(Math.round);
   if(S.has(g.s.i)&&(g.r!==(g.s.r||0)||g.f!==g.s.f||d.some((v,k)=>Math.abs(v-g.s.d[k])>3)))change(g.s,{d,...(g.s.t===3?{f:g.f}:{}),r:g.r});
-  else if(g.k<0&&g.s.t===4&&(g.was||tool===TEXT)&&S.has(g.s.i))openText(null,g.s);          // a press on words already chosen opens them
+  else if(g.k<0&&(g.s.t===4||isAng(g.s))&&(g.was||tool===TEXT)&&S.has(g.s.i))editIt(g.s);          // a press on words already chosen opens them
   redraw();redrawTop();
 }
 function drawSel(c){
@@ -1165,6 +1165,21 @@ $('rb1').onclick=()=>{setRub(false);pops()};$('rb2').onclick=()=>{setRub(true);p
 const isAng=s=>/^a-[1-4]$/.test(s?.g||'');
 const ANGS=[['a-1','زاوية بقوس'],['a-2','زاوية بقوسين'],['a-3','زاوية بتلات أقواس'],['a-4','زاوية قايمة']];
 let degNow=false;
+const angText=s=>s.x||Math.round(s.s)+'°';
+function angLabel(s,c=hit_){                        // where the value stands: middle, letter size, width
+  const m=mid(s.d),R=Math.min(s.d[2],s.d[3])/4,h=(s.v+s.s/2)*RAD,f=Math.max(40,R*.62);c.font=`600 ${f}px ${FONT}`;c.textAlign='center';c.textBaseline='middle';
+  const w=c.measureText(angText(s)).width,t=h+(s.up||0)*RAD,z=Math.max(R*1.05+f*.95,R*1.05+f*.25+Math.abs(Math.cos(t))*w/2+Math.abs(Math.sin(t))*f/2);return[m[0]+Math.cos(h)*z,m[1]+Math.sin(h)*z,f,w];
+}
+const onLabel=(s,x,y)=>{if(!isAng(s)||!s.m)return false;const q=angLabel({...s,up:s.r}),p=toWorld(s.d,s.r,q[0],q[1]);return Math.abs(x-p[0])<q[3]/2+40&&Math.abs(y-p[1])<q[2]/2+40};
+function angWith(s,t,c){                            // the same mark with other words beside it; no words: the arc alone
+  t=t.replace(/\s+/g,' ').trim().slice(0,24);const m=t?1:0,k=m===(s.m||0)?1:m?2:.5,o=mid(s.d),w=s.d[2]*k,h=s.d[3]*k;
+  return{...s,c,m,x:t&&t!==Math.round(s.s)+'°'?t:undefined,d:[o[0]-w/2,o[1]-h/2,w,h].map(Math.round)};
+}
+function openAng(s){
+  if(typing)closeText(true);typing={at:mid(s.d),old:s,c:s.c,s:null,fs:0,ang:true};const t=angText(s);
+  $('tx').value=t;$('tp').hidden=false;$('tok').textContent='تمام';$('tz').hidden=$('tnl').hidden=true;choose(null);showText();redraw();putPanel();
+  $('tx').focus({preventScroll:true});$('tx').setSelectionRange(0,t.endsWith('°')?t.length-1:t.length);       // typing replaces the number and leaves its °
+}
 function drawAng(c,s){
   const m=mid(s.d),R=Math.min(s.d[2],s.d[3])/2/(s.m?2:1),a=s.v*RAD,b=(s.v+s.s)*RAD,lw=([12,20,34][s.w]||20)*.7,u=[Math.cos(a),Math.sin(a)],v=[Math.cos(b),Math.sin(b)];
   c.save();c.strokeStyle=c.fillStyle=COL[s.c]||COL[0];c.lineWidth=lw;c.lineCap=c.lineJoin='round';
@@ -1172,7 +1187,7 @@ function drawAng(c,s){
     if(s.f&4){c.globalAlpha=.25;c.beginPath();c.moveTo(...m);p.forEach(z=>c.lineTo(...z));c.fill();c.globalAlpha=1}c.beginPath();p.forEach((z,k)=>c[k?'lineTo':'moveTo'](...z));c.stroke()}
   else{if(s.f&4){c.globalAlpha=.25;c.beginPath();c.moveTo(...m);c.arc(...m,R,a,b);c.fill();c.globalAlpha=1}
     const n=+s.g[2],gap=Math.max(lw*1.9,R*.13);for(let k=0;k<n;k++){c.beginPath();c.arc(...m,R-k*gap,a,b);c.stroke()}}
-  if(s.m){const h=(s.v+s.s/2)*RAD,f=Math.max(40,R*.62);c.font=`600 ${f}px ${FONT}`;c.textAlign='center';c.textBaseline='middle';c.direction='ltr';const z=R*1.05+f*.95;c.fillText(Math.round(s.s)+'°',m[0]+Math.cos(h)*z,m[1]+Math.sin(h)*z)}
+  if(s.m){const [x,y,f]=angLabel(s,c),t=angText(s);c.direction=arab(t)?'rtl':'ltr';c.translate(x,y);c.rotate(-(s.up||0)*RAD);c.fillText(t,0,0)}
   c.restore();
 }
 // straight pieces of everything on the page, in page units
@@ -1210,6 +1225,8 @@ function angAt(P){
 }
 function placeAng(P){
   const q=angAt(P);if(!q){tip('دوس جوه الزاوية قريب من الركن، في المكان اللي الخطين بيتقابلوا فيه.');return}
+  const had=onPage().find(o=>isAng(o)&&Math.hypot(mid(o.d)[0]-q.X[0],mid(o.d)[1]-q.X[1])<25&&Math.abs((o.v+(o.r||0)-q.v+540)%360-180)<6&&Math.abs(o.s-q.s)<6);
+  if(had){if(had.g===kindNow)openAng(had);else change(had,{g:kindNow});return}
   const R=clamp(q.far,60,Math.max(60,Math.min(260,q.L*.45))),B=R*(degNow?2:1);let s=q.s,v=q.v;
   if(kindNow==='a-4'&&Math.abs(s-90)>3)tip(`الزاوية دي ${Math.round(s)}° مش قايمة، بس اتعلّمت زي ما طلبت.`);
   adopt({...newObj(kindNow,[q.X[0]-B,q.X[1]-B,2*B,2*B]),v:Math.round(v)%360,s:Math.round(s),m:degNow?1:0});
@@ -1248,7 +1265,7 @@ let tSize=1;
 function openText(at_,old){
   if(typing)closeText(true);
   typing={at:at_,old:old||null,c:old?old.c:shCol,s:null,fs:old?old.d[3]/(old.x.split('\n').length*LH):FS[tSize]};
-  $('tx').value=old?old.x:'';$('tp').hidden=false;$('tok').textContent=old?'تمام':'حط النص';if(old)choose(null);showText();redraw();putPanel();$('tx').focus({preventScroll:true});$('tx').select();
+  $('tx').value=old?old.x:'';$('tp').hidden=false;$('tz').hidden=$('tnl').hidden=false;$('tok').textContent=old?'تمام':'حط النص';if(old)choose(null);showText();redraw();putPanel();$('tx').focus({preventScroll:true});$('tx').select();
 }
 // the panel keeps off the words: under them when they are high on the screen (above the tablet's keyboard), else at the top
 function putPanel(){
@@ -1259,7 +1276,8 @@ window.visualViewport?.addEventListener('resize',putPanel);
 function showText(){
   if(!typing)return;const t=words($('tx').value).replace(/\s+$/,'');
   document.querySelectorAll('#tz button').forEach((b,k)=>b.setAttribute('aria-pressed',Math.abs(FS[k]-typing.fs)<2));[...$('tc').children].forEach((b,k)=>b.setAttribute('aria-pressed',k===typing.c));
-  if(!t)typing.s=null;
+  if(typing.ang)typing.s=angWith(typing.old,t,typing.c);
+  else if(!t)typing.s=null;
   else{const [w,h]=textSize(t,typing.fs),o=typing.old;let x,y;
     if(o){x=arab(o.x)?o.d[0]+o.d[2]-w:o.d[0];y=o.d[1]}else{x=arab(t)?typing.at[0]-w:typing.at[0];y=typing.at[1]-typing.fs*LH/2}
     const d=o?.r?[x,y,w,h]:[clamp(x,20,Math.max(20,W-w-20)),clamp(y,20,Math.max(20,H-h-20)),w,h];
@@ -1268,6 +1286,7 @@ function showText(){
 }
 function closeText(keep_){
   const q=typing;if(!q)return;typing=null;$('tp').hidden=true;$('tx').blur();
+  if(q.ang){const o=q.old,n=q.s;if(S.has(o.i)){if(keep_&&n&&(n.x!==o.x||n.c!==o.c||n.m!==(o.m||0)))change(o,{x:n.x,c:n.c,m:n.m,d:n.d});else choose(o.i)}redraw();redrawTop();return}
   if(keep_){
     if(q.old&&S.has(q.old.i)){if(!q.s)did({add:delMany([q.old.i])});else if(q.s.x!==q.old.x||q.s.c!==q.old.c||Math.abs(q.s.d[3]-q.old.d[3])>2)change(q.old,{x:q.s.x,c:q.s.c,d:q.s.d});else choose(q.old.i)}
     else if(q.s)adopt({i:rid(),o:++order,...q.s});
@@ -1283,7 +1302,8 @@ $('tc').innerHTML=COL.slice(0,5).map((c,k)=>`<button type="button" data-k="${k}"
 $('tc').onclick=e=>{const b=e.target.closest('button');if(b&&typing){shCol=typing.c=+b.dataset.k;showText()}};
 $('tp').addEventListener('pointerdown',e=>{if(e.target!==$('tx'))e.preventDefault()});        // the keyboard stays open while its buttons are used
 $('txb').onclick=()=>{pops();menu(false);smenu(false);if(tool===TEXT){pick(lastInk);return}shCol=inkCol();pick(TEXT);tip('دوس على المكان اللي عايز تكتب فيه.')};
-$('ped').onclick=()=>{const s=S.get(sel);if(s?.t===4)openText(null,s)};
+const editIt=s=>isAng(s)?openAng(s):openText(null,s);
+$('ped').onclick=()=>{const s=S.get(sel);if(s?.t===4||isAng(s))editIt(s)};
 document.fonts?.load?.(`500 100px Alexandria`,'أب ab').then(()=>{fl.key='';redraw()}).catch(()=>{});
 
 /* ---------- a box around several things at once ---------- */
@@ -1405,7 +1425,7 @@ addEventListener('keydown',e=>{
   if(e.key==='Delete'||e.key==='Backspace'){e.preventDefault();wipePicked()}
   else if(c&&e.code==='KeyC'&&!String(getSelection())){e.preventDefault();$('copp').click()}
   else if(c&&e.code==='KeyX'){e.preventDefault();$('cutp').click()}
-  else if(e.key==='Enter'&&!free&&s?.t===4){e.preventDefault();openText(null,s)}
+  else if(e.key==='Enter'&&!free&&(s?.t===4||isAng(s))){e.preventDefault();editIt(s)}
   else if(mv&&!c){e.preventDefault();const n=e.shiftKey?100:25;
     if(s)change(s,{d:inside([s.d[0]+mv[0]*n,s.d[1]+mv[1]*n,s.d[2],s.d[3]],s.r).map(Math.round)});
     else{const l=members(),b=around(l);changeMany(l,q=>shifted(q,1,clamp(mv[0]*n,-b[0],Math.max(-b[0],W-b[0]-b[2])),clamp(mv[1]*n,-b[1],Math.max(-b[1],H-b[1]-b[3]))))}}
